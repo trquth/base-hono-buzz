@@ -25,7 +25,7 @@ export function envelope<T>(data: T): SuccessEnvelope<T> {
 }
 
 /** The one way a route answers successfully. */
-export function ok<T>(c: Context, data: T, status: ContentfulStatusCode = 200) {
+export function ok<T, S extends ContentfulStatusCode = 200>(c: Context, data: T, status: S = 200 as S) {
   return c.json(envelope(data), status)
 }
 

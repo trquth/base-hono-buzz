@@ -8,9 +8,12 @@ importers:
 
   .:
     dependencies:
-      '@hono/zod-validator':
-        specifier: 0.9.1
-        version: 0.9.1(hono@5.0.0)(zod@4.6.7)
+      '@hono/swagger-ui':
+        specifier: 0.6.3
+        version: 0.6.3(hono@5.0.0)
+      '@hono/zod-openapi':
+        specifier: 1.6.4
+        version: 1.6.4(hono@5.0.0)(zod@4.6.7)
       hono:
         specifier: ^5.0.0
         version: 5.0.0
@@ -44,6 +47,11 @@ importers:
         version: 2.9.1
 
 packages:
+
+  '@asteasolutions/zod-to-openapi@9.1.0':
+    resolution: {integrity: sha512-pLMeRgRYS7/vZIgAAkOe2P6+XGTifR1MT9pqDoxZ11EmcJJ+DPmdPqLN8ZZF4U8R9KHCCQCS9c2wtuE8wSrfkw==}
+    peerDependencies:
+      zod: ^4.0.0
 
   '@bluwy/giget-core@0.1.7':
     resolution: {integrity: sha512-6XG8TZt8DVYLuGDVSpFJaSMlNowOg5RGecvWbKvlgMoqVbztUAQ3AcWq6oZ5DoCnTzNAPcO7rhkwt8ZVgrS7CQ==}
@@ -269,6 +277,18 @@ packages:
     resolution: {integrity: sha512-jmUhgD2PY5xQVhwd/EA9evfT51VmNX/PBpkNXtd4Z7bH/H4jsA6O3QPna2wOwgDyDH6sPz2qHrX8ozo07IIh6A==}
     engines: {node: '>=22.15.0'}
     hasBin: true
+
+  '@hono/swagger-ui@0.6.3':
+    resolution: {integrity: sha512-shRXUV9E71kIdjF8+1xK/ocPrHNngy+mLA7ZlKmZ0wJxPeA2Lv60z1iIlV8fjJgz4qVtZty/Dzh5DolhmG//JA==}
+    peerDependencies:
+      hono: '>=4.0.0'
+
+  '@hono/zod-openapi@1.6.4':
+    resolution: {integrity: sha512-lovYu5WjAAKLZA+wuTfEqQUpdLJK5TSlBQoQmNscoUd+Z0W1jf9cBBtS839oA/KXhLrUKQ/DN+70U5t20slzmw==}
+    engines: {node: '>=16.0.0'}
+    peerDependencies:
+      hono: '>=4.10.0'
+      zod: ^4.0.0
 
   '@hono/zod-validator@0.9.1':
     resolution: {integrity: sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw==}
@@ -942,6 +962,9 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
+  openapi3-ts@4.6.2:
+    resolution: {integrity: sha512-gyyil3DweqhXiEhTqtAs9wwRLfWHmetwhI4kmM5Rn0d6gtmK863Ki7qqbQnp9+Wwlqoe3B1LFWj7kMp5ctE4rQ==}
+
   pathe@2.0.3:
     resolution: {integrity: sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==}
 
@@ -1145,6 +1168,11 @@ packages:
 
 snapshots:
 
+  '@asteasolutions/zod-to-openapi@9.1.0(zod@4.6.7)':
+    dependencies:
+      openapi3-ts: 4.6.2
+      zod: 4.6.7
+
   '@bluwy/giget-core@0.1.7':
     dependencies:
       modern-tar: 0.7.7
@@ -1301,6 +1329,18 @@ snapshots:
       hono: 5.0.0
     transitivePeerDependencies:
       - '@types/node'
+
+  '@hono/swagger-ui@0.6.3(hono@5.0.0)':
+    dependencies:
+      hono: 5.0.0
+
+  '@hono/zod-openapi@1.6.4(hono@5.0.0)(zod@4.6.7)':
+    dependencies:
+      '@asteasolutions/zod-to-openapi': 9.1.0(zod@4.6.7)
+      '@hono/zod-validator': 0.9.1(hono@5.0.0)(zod@4.6.7)
+      hono: 5.0.0
+      openapi3-ts: 4.6.2
+      zod: 4.6.7
 
   '@hono/zod-validator@0.9.1(hono@5.0.0)(zod@4.6.7)':
     dependencies:
@@ -1771,6 +1811,10 @@ snapshots:
     optional: true
 
   obug@3.0.0: {}
+
+  openapi3-ts@4.6.2:
+    dependencies:
+      yaml: 2.9.1
 
   pathe@2.0.3: {}
 

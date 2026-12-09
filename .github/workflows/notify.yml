@@ -6,7 +6,7 @@ name: Notify
 #   notify:
 #     needs: build
 #     if: always()
-#     uses: <owner>/base-hono-telegram-notifier/.github/workflows/notify.yml@main
+#     uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
 #     with:
 #       status: ${{ needs.build.result }}
 #     secrets:

@@ -16,7 +16,7 @@ pnpm typecheck
 
 The app type is `AppEnv` in `src/app.ts` (`Bindings: Env`, plus the injected `notifications` repository).
 
-Secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTIFY_API_KEY`) are declared in `cloudflare.config.ts`; local values live in `.env` (gitignored). `NOTIFY_API_KEY` is the bearer key callers (the GitHub Action) send to protected routes; `GET /` and `GET /health` are public.
+Secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTIFY_API_KEY`, `SWAGGER_ENABLED`, `SWAGGER_USER`, `SWAGGER_PASSWORD`) are declared in `cloudflare.config.ts`; local values live in `.env` (gitignored). `NOTIFY_API_KEY` is the bearer key callers (the GitHub Action) send to protected routes; `GET /` and `GET /health` are public.
 
 Run the tests with:
 
@@ -43,7 +43,7 @@ Call the reusable workflow after your build job (see `docs/architecture.md` for 
 notify:
   needs: build
   if: always()
-  uses: <owner>/base-hono-telegram-notifier/.github/workflows/notify.yml@main
+  uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
   with:
     status: ${{ needs.build.result }}
   secrets:
@@ -52,3 +52,7 @@ notify:
 ```
 
 Set `NOTIFY_URL` (the deployed Worker) and `NOTIFY_API_KEY` as repository secrets. A failed notification never fails the build.
+
+## API docs
+
+Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth (`SWAGGER_USER` / `SWAGGER_PASSWORD`). `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.

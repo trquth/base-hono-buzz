@@ -1,7 +1,6 @@
-import { zValidator } from '@hono/zod-validator'
+import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi'
 import { HTTPException } from 'hono/http-exception'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import { createApp } from '../../../src/app.ts'
 import { ErrorCode, err } from '../../../src/common/http/error-code.ts'
 import { validationHook } from '../../../src/common/http/validation.ts'
@@ -129,9 +128,23 @@ describe('failure envelope', () => {
 describe('validation', () => {
   const withRoute = () => {
     const a = app()
-    a.post('/v', zValidator('json', z.object({ status: z.enum(['a', 'b']), runUrl: z.url(), n: z.number().optional() }), validationHook), (c) =>
-      c.json({ ok: true })
-    )
+    const route = createRoute({
+      method: 'post',
+      path: '/v',
+      request: {
+        body: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.object({ status: z.enum(['a', 'b']), runUrl: z.url(), n: z.number().optional() })
+            }
+          }
+        }
+      },
+      responses: { 200: { description: 'ok', content: { 'application/json': { schema: z.object({ ok: z.boolean() }) } } } }
+    })
+    // Same wiring as the real routes: each sub-app takes the shared defaultHook.
+    a.route('/', new OpenAPIHono({ defaultHook: validationHook }).openapi(route, (c) => c.json({ ok: true }, 200)))
     return a
   }
   const post = (a: ReturnType<typeof withRoute>, body: string) =>

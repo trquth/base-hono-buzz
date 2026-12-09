@@ -22,11 +22,11 @@ The layout is **by layer, not by feature**. Do not create per-feature folders.
 | `src/repositories/` | `x.repository.ts` | One abstract class per port (the type and the injection token) plus its implementation, e.g. `NotificationRepository` and `TelegramNotificationRepository`. No business rules; they throw `AppError` for delivery failures. |
 | `src/services/` | `x.service.ts` | Business rules (message formatting, status icon). They take the abstract repository and the input as arguments, and never read `c`, `env` or `lib/telegram.ts`. |
 | `src/lib/` | `telegram.ts` | The Telegram Bot API wrapper (an external client): one function per API method, built on `fetch`, no Hono imports. Used by repositories, not by services. `sendMessage({ botToken, chatId }, text)` takes plain text, truncates it to 4096 characters (ending with "…"), HTML-escapes it and sends it with `parse_mode: 'HTML'`; any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. |
-| `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
-| `src/common/auth/` | `auth.middleware.ts` | The bearer-key middleware. |
+| `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts`, `openapi.ts`, `docs.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), `openapi.ts` (the success and error envelope schemas and response helpers every route documents with), `docs.ts` (`mountDocs`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
+| `src/common/auth/` | `auth.middleware.ts`, `safe-equal.ts` | The bearer-key middleware and the constant-time `safeEqual`. |
 | `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`). |
 | `src/common/version.ts` | | `VERSION` from `package.json`. |
-| `src/schemas/` | `x.schema.ts` | Request schemas (Zod via `@hono/zod-validator`). |
+| `src/schemas/` | `x.schema.ts` | Request schemas (Zod). A route's body schema is both its validation and its OpenAPI definition. |
 | `test/` | `*.spec.ts` | See [coding-standards.md](coding-standards.md). |
 
 Use the generated `Env` type (`pnpm typecheck` regenerates it from `cloudflare.config.ts`); never hand-write the bindings type.
@@ -40,7 +40,16 @@ The shared code is in `src/common/http/` (the Passmoji API layout); import it, n
 - **Validation** (`validation.ts`, used as the `zValidator` hook): 422 `VALIDATION_ERROR` with `error.details: [{ field, issue }]` for every invalid field; `error.message` is the first issue. A body that is not JSON is also 422.
 - **Codes for HTTP errors raised without one** (`error-handler.ts`): 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND` ("Not found."), other 4xx `UNPROCESSABLE`, 5xx `INTERNAL_ERROR` ("Something went wrong."). A Telegram failure is 502 `TELEGRAM_ERROR`.
 - **Unexpected errors** (not HTTP errors) answer 500 `INTERNAL_ERROR` with "Something went wrong." and are the only errors logged, with their stack.
-- `configureApp` (`configure-app.ts`, called by `createApp`) registers the 404 and error handlers. There is no CORS or docs gate: the Worker is called server to server.
+- `configureApp` (`configure-app.ts`, called by `createApp`) registers the 404 and error handlers. There is no CORS: the Worker is called server to server.
+
+## API docs (Swagger)
+
+Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that validate requests generate the OpenAPI 3.1 document, so docs cannot drift. `OpenAPIHono({ defaultHook: validationHook })` keeps the 422 `details` behavior.
+
+- `GET /docs-json` (the document) and `GET /docs` (Swagger UI, assets from a CDN) are mounted by `mountDocs` in `src/common/http/docs.ts`.
+- **Off unless `SWAGGER_ENABLED` is exactly `true`**: otherwise a plain 404, revealing nothing (even to valid credentials). When on, Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD` in constant time; wrong, missing or unconfigured credentials give 401 with `WWW-Authenticate`.
+- Only `POST /notify` lists the `Bearer` security scheme; `/` and `/health` list none.
+- A new route: define it with `createRoute` (tags, summary, request schema, responses built from `openapi.ts`, `security` if protected) and register it with `.openapi(route, handler)`; return `ok(c, data, 200)` so the handler type matches the documented response.
 
 ## Auth
 
@@ -84,7 +93,7 @@ jobs:
   notify:
     needs: build
     if: always()
-    uses: <owner>/base-hono-telegram-notifier/.github/workflows/notify.yml@main
+    uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
     with:
       status: ${{ needs.build.result }}
     secrets:

@@ -22,6 +22,7 @@
 
 ## Routes
 
+- Define every route with `createRoute` and register it with `.openapi(route, handler)` on an `OpenAPIHono<AppEnv>({ defaultHook: validationHook })`; the request schema (`src/schemas/`) is the validation and the docs. Document each response with the helpers in `src/common/http/openapi.ts`, and add `security: [{ Bearer: [] }]` to protected routes.
 - Validate every body, query and param with a schema (`zValidator`); never read raw JSON in a handler.
 - Return through `c.json({ success: true, data })`; never build a failure body by hand.
 - Compose routes with `app.route('/x', xRoute)` so the app type keeps inference.

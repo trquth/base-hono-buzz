@@ -1,0 +1,55 @@
+import { swaggerUI } from '@hono/swagger-ui'
+import type { OpenAPIHono } from '@hono/zod-openapi'
+import { createMiddleware } from 'hono/factory'
+import { safeEqual } from '../auth/safe-equal.ts'
+import { ErrorCode, err } from './error-code.ts'
+import { VERSION } from '../version.ts'
+
+const REALM = 'Telegram Notifier API docs'
+
+type DocsBindings = { Bindings: { SWAGGER_ENABLED?: string; SWAGGER_USER?: string; SWAGGER_PASSWORD?: string } }
+
+function decodeBasic(header: string | undefined): [string, string] {
+  if (!header?.startsWith('Basic ')) return ['', '']
+  try {
+    const decoded = atob(header.slice(6))
+    const i = decoded.indexOf(':')
+    return i < 0 ? ['', ''] : [decoded.slice(0, i), decoded.slice(i + 1)]
+  } catch {
+    return ['', '']
+  }
+}
+
+/**
+ * Off unless `SWAGGER_ENABLED` is exactly "true" (then a plain 404, revealing nothing);
+ * when on, Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD`, compared in constant time. Empty values fail closed.
+ */
+const docsGate = createMiddleware<DocsBindings>(async (c, next) => {
+  if (c.env.SWAGGER_ENABLED !== 'true') throw err(404, ErrorCode.NOT_FOUND, 'Not found.')
+  const user = c.env.SWAGGER_USER ?? ''
+  const password = c.env.SWAGGER_PASSWORD ?? ''
+  const [u, p] = decodeBasic(c.req.header('authorization'))
+  // Evaluate both so timing does not reveal which one was wrong.
+  const [userOk, passwordOk] = await Promise.all([safeEqual(u, user), safeEqual(p, password)])
+  if (!user || !password || !userOk || !passwordOk) {
+    c.header('WWW-Authenticate', `Basic realm="${REALM}"`)
+    throw err(401, ErrorCode.UNAUTHORIZED, 'Invalid or missing credentials.')
+  }
+  await next()
+})
+
+/** Serves the OpenAPI 3.1 document at `/docs-json` and Swagger UI at `/docs`, behind `docsGate`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function mountDocs(app: OpenAPIHono<any>): void {
+  app.use('/docs', docsGate)
+  app.use('/docs-json', docsGate)
+  app.doc31('/docs-json', {
+    openapi: '3.1.0',
+    info: {
+      title: 'Telegram Notifier API',
+      version: VERSION,
+      description: 'Reports finished builds to a Telegram chat. Called by a GitHub Action.'
+    }
+  })
+  app.get('/docs', swaggerUI({ url: '/docs-json' }))
+}
