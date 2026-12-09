@@ -33,6 +33,20 @@ curl -X POST "$NOTIFY_URL/notify" \
   -d '{"status":"success","repo":"acme/app","branch":"main","commit":"0123456789abcdef","workflow":"CI","runUrl":"https://github.com/acme/app/actions/runs/1"}'
 ```
 
+The optional fields `project`, `actor`, `liveUrl`, `failedStage` and `message` add lines to the message, which looks like this in Telegram:
+
+```txt
+✅ 🎉 Build succeeded
+🧩 Project: app
+📦 Repo: acme/app
+🌿 Branch: main
+🔖 Commit: 0123456
+⚙️ Workflow: CI
+🔗 View run
+```
+
+A failed or cancelled build starts with `❌ 🚨 Build failed` and adds `💥 Job: <failedStage> (<status>)`. The layout follows the Lexigram990 build notifications.
+
 Answers `{ "success": true, "data": { "sent": true }, "message": "OK", "timestamp": "..." }`. Failures use `{ "success": false, "error": { "code", "message" }, "timestamp": "..." }`: 401 `UNAUTHORIZED`, 422 `VALIDATION_ERROR` (with `error.details`), 502 `TELEGRAM_ERROR` (with a `Retry-After` header when Telegram rate limits).
 
 ## GitHub Action
@@ -46,6 +60,9 @@ notify:
   uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
   with:
     status: ${{ needs.build.result }}
+    project: My App                # optional, defaults to the repository name
+    failed_stage: Build and test   # optional, shown on failures
+    live_url: https://app.example.com   # optional, shown on success
   secrets:
     NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
     NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}

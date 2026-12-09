@@ -47,7 +47,7 @@
 
 ## Telegram
 
-- Send with `parse_mode: 'HTML'` and escape every interpolated value (`&`, `<`, `>`). Messages are capped at 4096 characters; truncate, don't fail.
+- Send with `parse_mode: 'HTML'` and link previews off. By default `sendMessage` takes plain text: it truncates to 4096 characters and escapes it. A service that needs bold or links builds the HTML itself and sends it with `{ html: true }`: it must escape **every** interpolated value with `escapeHtml` (and `escapeHtmlAttribute` inside `href="..."`), never put caller text in markup, and keep the field limits low enough that the message fits 4096 characters (HTML mode does not truncate).
 - One function per Bot API method in `src/lib/telegram.ts`; callers never build Telegram URLs.
 
 ## Tooling

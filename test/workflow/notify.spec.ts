@@ -45,6 +45,10 @@ function run(url: string, extra: Record<string, string> = {}): Promise<Result> {
         NOTIFY_API_KEY: KEY,
         NOTIFY_STATUS: 'success',
         NOTIFY_MESSAGE: '',
+        NOTIFY_PROJECT: '',
+        NOTIFY_FAILED_STAGE: '',
+        NOTIFY_LIVE_URL: '',
+        ACTOR: '',
         REPO: 'acme/app',
         BRANCH: 'main',
         COMMIT: '0123456789abcdef',
@@ -100,6 +104,46 @@ describe('notify step', () => {
       runUrl: 'https://github.com/acme/app/actions/runs/1'
     })
     expect(r.stdout).toContain('HTTP 200')
+  })
+
+  it('adds the optional project details and the actor when given', async () => {
+    const { seen, url } = await stub(200)
+    await run(url, {
+      NOTIFY_PROJECT: 'Lexigram990',
+      NOTIFY_FAILED_STAGE: 'Build and test',
+      NOTIFY_LIVE_URL: 'https://app.example.com',
+      ACTOR: 'dev'
+    })
+    expect(JSON.parse(seen[0]!.body)).toMatchObject({
+      project: 'Lexigram990',
+      failedStage: 'Build and test',
+      liveUrl: 'https://app.example.com',
+      actor: 'dev'
+    })
+  })
+
+  it('omits the optional fields when they are empty', async () => {
+    const { seen, url } = await stub(200)
+    await run(url, { ACTOR: 'dev' })
+    const body = JSON.parse(seen[0]!.body)
+    expect(body.actor).toBe('dev')
+    for (const key of ['project', 'failedStage', 'liveUrl', 'message']) expect(body).not.toHaveProperty(key)
+  })
+
+  it('keeps special characters in the new values as valid JSON', async () => {
+    const { seen, url } = await stub(200)
+    const stage = 'Build "and"\ test\nnext $(echo pwned)'
+    await run(url, { NOTIFY_FAILED_STAGE: stage, NOTIFY_PROJECT: 'My `App`', ACTOR: 'dev"x' })
+    expect(JSON.parse(seen[0]!.body)).toMatchObject({ failedStage: stage, project: 'My `App`', actor: 'dev"x' })
+  })
+
+  it('declares the optional inputs as not required', () => {
+    const inputs = workflow.on.workflow_call.inputs
+    for (const name of ['project', 'failed_stage', 'live_url']) {
+      expect(inputs[name].required).toBe(false)
+      expect(inputs[name].type).toBe('string')
+    }
+    expect(step.env.ACTOR).toBe('${{ github.actor }}')
   })
 
   it('adds the optional message and maps skipped to cancelled', async () => {

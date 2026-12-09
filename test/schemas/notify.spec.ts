@@ -50,6 +50,25 @@ describe('notifySchema', () => {
     expect(fields({ ...valid, runUrl: 'https://a.dev/' + 'x'.repeat(500) })).toEqual(['runUrl'])
   })
 
+  it('accepts the optional project fields', () => {
+    const r = notifySchema.safeParse({ ...valid, project: 'Lexigram990', actor: 'dev', liveUrl: 'https://app.example.com', failedStage: 'Build and test' })
+    expect(r.success).toBe(true)
+  })
+
+  it('rejects empty optional fields and a non-https live URL', () => {
+    expect(fields({ ...valid, project: '', actor: ' ', failedStage: '' })).toEqual(['actor', 'failedStage', 'project'])
+    expect(fields({ ...valid, liveUrl: 'http://app.example.com' })).toEqual(['liveUrl'])
+    expect(fields({ ...valid, liveUrl: 'nope' })).toEqual(['liveUrl'])
+  })
+
+  it('enforces the optional field limits (inclusive)', () => {
+    expect(fields({ ...valid, project: 'x'.repeat(201) })).toEqual(['project'])
+    expect(fields({ ...valid, project: 'x'.repeat(200) })).toEqual([])
+    expect(fields({ ...valid, actor: 'x'.repeat(101) })).toEqual(['actor'])
+    expect(fields({ ...valid, failedStage: 'x'.repeat(201) })).toEqual(['failedStage'])
+    expect(fields({ ...valid, liveUrl: 'https://a.dev/' + 'x'.repeat(500) })).toEqual(['liveUrl'])
+  })
+
   it('trims strings and strips unknown keys', () => {
     const r = notifySchema.parse({ ...valid, repo: '  acme/app ', chatId: '999', botToken: 'x' })
     expect(r.repo).toBe('acme/app')

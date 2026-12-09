@@ -41,7 +41,8 @@ describe('POST /notify', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true, data: { sent: true }, message: 'OK', timestamp: expect.any(String) })
     expect(fake.sent).toHaveLength(1)
-    expect(fake.sent[0]).toContain('✅ Build succeeded')
+    expect(fake.sent[0]).toContain('✅ 🎉 <b>Build succeeded</b>')
+    expect(fake.sentWith).toEqual([{ html: true }])
   })
 
   it('includes the optional note', async () => {
@@ -52,10 +53,11 @@ describe('POST /notify', () => {
 
   it('writes the status, repo, branch, short commit, workflow and run link for a failure', async () => {
     const { fake, send } = setup()
-    await send({ ...valid, status: 'failure' })
+    await send({ ...valid, status: 'failure', failedStage: 'Build and test', actor: 'dev', project: 'Buzz' })
     const text = fake.sent[0]!
-    expect(text.startsWith('❌ Build failed')).toBe(true)
-    for (const part of ['acme/app', 'main', '0123456', 'CI', valid.runUrl]) expect(text).toContain(part)
+    expect(text.startsWith('❌ 🚨 <b>Build failed</b>')).toBe(true)
+    for (const part of ['acme/app', 'main', '0123456', 'CI', valid.runUrl, 'Build and test (failure)', 'By: dev', 'Project: Buzz'])
+      expect(text).toContain(part)
     expect(text).not.toContain('0123456789')
   })
 
@@ -67,6 +69,26 @@ describe('POST /notify', () => {
     expect(body.error.code).toBe('VALIDATION_ERROR')
     expect(body.error.details.map((d) => d.field).sort()).toEqual(['repo', 'runUrl', 'status'])
     expect(fake.sent).toEqual([])
+  })
+
+  it('accepts the optional project fields and rejects bad ones with details', async () => {
+    const { fake, send } = setup()
+    const ok = await send({ ...valid, project: 'Lexigram990', actor: 'dev', liveUrl: 'https://app.example.com', failedStage: 'Build' })
+    expect(ok.status).toBe(200)
+    expect(fake.sent[0]).toContain('🚀 Live: https://app.example.com')
+    const bad = await send({ ...valid, liveUrl: 'http://app.example.com', actor: '' })
+    expect(bad.status).toBe(422)
+    const fields = ((await bad.json()) as any).error.details.map((d: any) => d.field).sort()
+    expect(fields).toEqual(['actor', 'liveUrl'])
+    expect(fake.sent).toHaveLength(1)
+  })
+
+  it('does not let a caller value inject markup into the sent message', async () => {
+    const { fake, send } = setup()
+    await send({ ...valid, branch: '<a href="https://evil.example">x</a>', message: '<b>hi</b>' })
+    expect(fake.sent[0]).not.toContain('evil.example">')
+    expect(fake.sent[0]).toContain('&lt;a href="https://evil.example"&gt;')
+    expect(fake.sent[0]).not.toContain('<b>hi</b>')
   })
 
   it('answers 422 for a message over 1000 characters', async () => {

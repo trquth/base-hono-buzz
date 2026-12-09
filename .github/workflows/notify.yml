@@ -9,6 +9,9 @@ name: Notify
 #     uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
 #     with:
 #       status: ${{ needs.build.result }}
+#       project: My App                 # optional, defaults to the repository name
+#       failed_stage: Build and test    # optional, shown on failures
+#       live_url: https://app.example.com   # optional, shown on success
 #     secrets:
 #       NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
 #       NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
@@ -22,6 +25,21 @@ on:
         required: true
       message:
         description: Optional note added to the message
+        type: string
+        required: false
+        default: ''
+      project:
+        description: Optional project name shown in the message (defaults to the repository name)
+        type: string
+        required: false
+        default: ''
+      failed_stage:
+        description: Optional name of the stage that failed, shown on failures
+        type: string
+        required: false
+        default: ''
+      live_url:
+        description: Optional https URL of the deployed app, shown on success
         type: string
         required: false
         default: ''
@@ -46,6 +64,10 @@ jobs:
           NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
           NOTIFY_STATUS: ${{ inputs.status }}
           NOTIFY_MESSAGE: ${{ inputs.message }}
+          NOTIFY_PROJECT: ${{ inputs.project }}
+          NOTIFY_FAILED_STAGE: ${{ inputs.failed_stage }}
+          NOTIFY_LIVE_URL: ${{ inputs.live_url }}
+          ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
@@ -67,9 +89,11 @@ jobs:
           PAYLOAD=$(jq -n \
             --arg status "$STATUS" --arg repo "$REPO" --arg branch "$BRANCH" \
             --arg commit "$COMMIT" --arg workflow "$WORKFLOW" --arg runUrl "$RUN_URL" \
-            --arg message "$NOTIFY_MESSAGE" \
+            --arg message "$NOTIFY_MESSAGE" --arg project "$NOTIFY_PROJECT" --arg failedStage "$NOTIFY_FAILED_STAGE" \
+            --arg liveUrl "$NOTIFY_LIVE_URL" --arg actor "$ACTOR" \
             '{status: $status, repo: $repo, branch: $branch, commit: $commit, workflow: $workflow, runUrl: $runUrl}
-             + (if $message == "" then {} else {message: $message} end)') || { echo "Could not build the payload."; exit 0; }
+             + ({message: $message, project: $project, failedStage: $failedStage, liveUrl: $liveUrl, actor: $actor}
+                | with_entries(select(.value != "")))') || { echo "Could not build the payload."; exit 0; }
           RESPONSE_FILE=$(mktemp)
           # The key goes to curl on stdin, so it never appears in a command line.
           HTTP_CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$NOTIFY_API_KEY" | curl --silent \

@@ -5,6 +5,7 @@
 - Secrets are `bindings.secret()` in `cloudflare.config.ts`; non-sensitive config is `bindings.text()`. After editing it, run `pnpm typecheck` to regenerate `Env`.
 - Do not create Cloudflare resources (KV, D1, R2) or set IDs unless asked. Do not start `pnpm start:dev` to verify work; use `pnpm exec hono request` or `app.request` in tests.
 - Follow the repository-service pattern ([architecture.md](architecture.md)). A new repository method is implemented in both the real class (`TelegramNotificationRepository`) and the in-memory fake (`src/common/testing/fakes.ts`).
+- A message built as Telegram HTML (`{ html: true }`) escapes every caller-supplied value; the only tags are the ones the service writes itself.
 - Every new failure case gets an `ErrorCode` and a test. A bug fix comes with a test that fails without the fix.
 - Features go through OpenSpec ([openspec.md](openspec.md)): propose, user confirms, apply, user reviews, archive. Stop for review after each applied change.
 - List every planned change and wait for the user's confirmation before editing.

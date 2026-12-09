@@ -21,7 +21,7 @@ The layout is **by layer, not by feature**. Do not create per-feature folders.
 | `src/routes/` | `x.route.ts` | One `new Hono<AppEnv>()` per file (`AppEnv` from `src/app.ts`). Thin: validate input, call one service function, return its result. |
 | `src/repositories/` | `x.repository.ts` | One abstract class per port (the type and the injection token) plus its implementation, e.g. `NotificationRepository` and `TelegramNotificationRepository`. No business rules; they throw `AppError` for delivery failures. |
 | `src/services/` | `x.service.ts` | Business rules (message formatting, status icon). They take the abstract repository and the input as arguments, and never read `c`, `env` or `lib/telegram.ts`. |
-| `src/lib/` | `telegram.ts` | The Telegram Bot API wrapper (an external client): one function per API method, built on `fetch`, no Hono imports. Used by repositories, not by services. `sendMessage({ botToken, chatId }, text)` takes plain text, truncates it to 4096 characters (ending with "…"), HTML-escapes it and sends it with `parse_mode: 'HTML'`; any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. |
+| `src/lib/` | `telegram.ts` | The Telegram Bot API wrapper (an external client): one function per API method, built on `fetch`, no Hono imports. Used by repositories, not by services. `sendMessage({ botToken, chatId }, text, options?)` sends with `parse_mode: 'HTML'` and link previews off: plain text by default (truncated to 4096 characters ending with "…", then HTML-escaped), or, with `{ html: true }`, caller-built Telegram HTML sent as is and never truncated (also exports `escapeHtml` and `escapeHtmlAttribute`); any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. |
 | `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts`, `openapi.ts`, `docs.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), `openapi.ts` (the success and error envelope schemas and response helpers every route documents with), `docs.ts` (`mountDocs`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
 | `src/common/auth/` | `auth.middleware.ts`, `safe-equal.ts` | The bearer-key middleware and the constant-time `safeEqual`. |
 | `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`). |
@@ -63,7 +63,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 |---|---|---|
 | GET `/` | public | same response as `/health` |
 | GET `/health` | public | `{ status: "ok", version }` (the `package.json` version) |
-| POST `/notify` | bearer | `{ status, repo, branch, commit, workflow, runUrl, message? }` → sends one Telegram message, answers `{ sent: true }` |
+| POST `/notify` | bearer | build report (body below) → sends one Telegram message, answers `{ sent: true }` |
 
 ### POST /notify body
 
@@ -74,12 +74,32 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 | `commit` | non-empty, at most 64 characters; the message shows the first 7 |
 | `runUrl` | https URL, at most 500 characters |
 | `message` | optional note, at most 1000 characters |
+| `project` | optional, non-empty, at most 200 characters; defaults to the repository name |
+| `actor` | optional, non-empty, at most 100 characters (who started the run) |
+| `liveUrl` | optional https URL, at most 500 characters; shown on success only |
+| `failedStage` | optional, non-empty, at most 200 characters; shown on failures (default "Workflow") |
 
-Unknown keys (such as a chat id) are ignored. The text sent is plain: `✅ Build succeeded` / `❌ Build failed` / `⚠️ Build cancelled`, then `Repo`, `Branch`, `Commit`, `Workflow`, optional `Note` and `Run` lines (`src/services/notify.service.ts`).
+Unknown keys (such as a chat id) are ignored. The message follows the Lexigram990 build notifications (`base-nestjs-lexigram990-api/.github/workflows/deploy.yml`, `base-react-lexigram990/.github/workflows/ci.yml`) and is sent as Telegram HTML with link previews off (`src/services/notify.service.ts`):
+
+```
+✅ 🎉 <b>Build succeeded</b>         (anything but success: ❌ 🚨 <b>Build failed</b>)
+🧩 Project: <project>
+🚀 Live: <liveUrl>                    (success and liveUrl given)
+💥 Job: <failedStage> (<status>)      (non-success; default stage "Workflow")
+📦 Repo: <repo>
+🌿 Branch: <branch>
+🔖 Commit: <first 7 characters>
+⚙️ Workflow: <workflow>
+📝 Note: <message>                    (if given)
+👤 By: <actor>                        (if given)
+🔗 <a href="<runUrl>">View run</a>
+```
+
+A cancelled run reads as a failure with the outcome in the Job line (`Workflow (cancelled)`), as in Lexigram990. Every value is HTML-escaped (and the link's href attribute-escaped) in the service, and the field limits keep the longest message under Telegram's 4096 characters, so the HTML is sent as is.
 
 ## GitHub Action caller
 
-`.github/workflows/notify.yml` is a **reusable workflow** (`on: workflow_call`) that posts to `POST /notify`. Inputs: `status` (required; `success`, `failure`, `cancelled`; `skipped` is reported as `cancelled`) and `message` (optional). Secrets: `NOTIFY_URL` (base URL of the deployed Worker) and `NOTIFY_API_KEY`. It reads repository, branch, commit, workflow name and run URL from the `github` context, builds the JSON with `jq` (so quotes and newlines in values are safe), passes the key to curl on stdin, and always exits 0 (`continue-on-error: true`, `permissions: {}`): a failed notification never fails the build. The shell step lives inline in the workflow because a reusable workflow called from another repository cannot read this repository's files; `test/workflow/notify.spec.ts` extracts and runs it against a stub server.
+`.github/workflows/notify.yml` is a **reusable workflow** (`on: workflow_call`) that posts to `POST /notify`. Inputs: `status` (required; `success`, `failure`, `cancelled`; `skipped` is reported as `cancelled`) and the optional `message`, `project`, `failed_stage` and `live_url` (the actor comes from `github.actor`). Secrets: `NOTIFY_URL` (base URL of the deployed Worker) and `NOTIFY_API_KEY`. It reads repository, branch, commit, workflow name and run URL from the `github` context, builds the JSON with `jq` (so quotes and newlines in values are safe), passes the key to curl on stdin, and always exits 0 (`continue-on-error: true`, `permissions: {}`): a failed notification never fails the build. The shell step lives inline in the workflow because a reusable workflow called from another repository cannot read this repository's files; `test/workflow/notify.spec.ts` extracts and runs it against a stub server.
 
 Caller (in the repository whose build you want to report):
 
@@ -96,6 +116,9 @@ jobs:
     uses: <owner>/base-hono-buzz/.github/workflows/notify.yml@main
     with:
       status: ${{ needs.build.result }}
+      project: My App                # optional
+      failed_stage: Build and test   # optional, shown on failures
+      live_url: https://app.example.com   # optional, shown on success
     secrets:
       NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
       NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}

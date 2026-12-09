@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../src/common/http/error-code.ts'
-import { escapeHtml, sendMessage, truncate } from '../../src/lib/telegram.ts'
+import { escapeHtml, escapeHtmlAttribute, sendMessage, truncate } from '../../src/lib/telegram.ts'
 
 const creds = { botToken: '123456:SECRET-TOKEN', chatId: '-1001' }
 
@@ -29,6 +29,12 @@ afterEach(() => {
 describe('escapeHtml', () => {
   it('escapes &, < and >', () => {
     expect(escapeHtml('fix <b>&</b> bug')).toBe('fix &lt;b&gt;&amp;&lt;/b&gt; bug')
+  })
+})
+
+describe('escapeHtmlAttribute', () => {
+  it('also escapes double quotes', () => {
+    expect(escapeHtmlAttribute('a"b&c<d>')).toBe('a&quot;b&amp;c&lt;d&gt;')
   })
 })
 
@@ -63,7 +69,12 @@ describe('sendMessage', () => {
     expect(f).toHaveBeenCalledTimes(1)
     const [url, init] = f.mock.calls[0]!
     expect(String(url)).toBe('https://api.telegram.org/bot123456:SECRET-TOKEN/sendMessage')
-    expect(JSON.parse(String(init?.body))).toEqual({ chat_id: '-1001', text: 'Build passed', parse_mode: 'HTML' })
+    expect(JSON.parse(String(init?.body))).toEqual({
+      chat_id: '-1001',
+      text: 'Build passed',
+      parse_mode: 'HTML',
+      disable_web_page_preview: true
+    })
   })
 
   it('escapes markup characters and uses HTML parse mode', async () => {
@@ -72,6 +83,28 @@ describe('sendMessage', () => {
     const sent = JSON.parse(String(f.mock.calls[0]![1]?.body))
     expect(sent.text).toBe('fix &lt;b&gt;&amp;&lt;/b&gt; bug')
     expect(sent.parse_mode).toBe('HTML')
+  })
+
+  it('sends caller-built HTML exactly as given, with parse mode HTML', async () => {
+    const f = mockFetch(() => json({ ok: true }))
+    await sendMessage(creds, '<b>Build failed</b> &amp; more', { html: true })
+    const sent = JSON.parse(String(f.mock.calls[0]![1]?.body))
+    expect(sent.text).toBe('<b>Build failed</b> &amp; more')
+    expect(sent.parse_mode).toBe('HTML')
+  })
+
+  it('never truncates HTML mode', async () => {
+    const f = mockFetch(() => json({ ok: true }))
+    const html = '<b>' + 'a'.repeat(4000) + '</b>'
+    await sendMessage(creds, html, { html: true })
+    expect(JSON.parse(String(f.mock.calls[0]![1]?.body)).text).toBe(html)
+  })
+
+  it('turns link previews off for plain and HTML messages', async () => {
+    const f = mockFetch(() => json({ ok: true }))
+    await sendMessage(creds, 'plain')
+    await sendMessage(creds, '<b>x</b>', { html: true })
+    for (const call of f.mock.calls) expect(JSON.parse(String(call[1]?.body)).disable_web_page_preview).toBe(true)
   })
 
   it('truncates a long message to at most 4096 characters', async () => {

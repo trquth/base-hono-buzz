@@ -22,7 +22,11 @@ export const notifySchema = z.object({
   commit: text(64),
   workflow: text(200),
   runUrl: httpsUrl,
-  message: z.string().trim().max(1000, 'Must be at most 1000 characters.').optional()
+  message: z.string().trim().max(1000, 'Must be at most 1000 characters.').optional(),
+  project: text(200).optional(),
+  actor: text(100).optional(),
+  liveUrl: httpsUrl.optional(),
+  failedStage: text(200).optional()
 })
 
 export type NotifyInput = z.infer<typeof notifySchema>

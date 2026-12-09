@@ -26,6 +26,25 @@ The system SHALL send messages with Telegram HTML parse mode and SHALL escape `&
 - **THEN** the text sent to Telegram is "fix &lt;b&gt;&amp;&lt;/b&gt; bug"
 - **AND** the request uses parse mode "HTML"
 
+### Requirement: Send caller-built HTML as is
+The system SHALL, when asked to send a message as HTML, send the text exactly as given with parse mode "HTML" and without shortening it, so that the caller's markup stays intact. The caller is responsible for escaping every value it puts in the markup.
+
+#### Scenario: Trusted markup is kept
+- **WHEN** the HTML message `<b>Build failed</b> &amp; more` is sent as HTML
+- **THEN** the text sent to Telegram is exactly `<b>Build failed</b> &amp; more`
+- **AND** the request uses parse mode "HTML"
+
+#### Scenario: HTML mode is never truncated
+- **WHEN** an HTML message of 4000 characters is sent as HTML
+- **THEN** the text sent to Telegram is unchanged and has no "…" added
+
+### Requirement: Link previews are off
+The system SHALL ask Telegram not to show a link preview for any message it sends.
+
+#### Scenario: Plain and HTML messages
+- **WHEN** a plain message and an HTML message are sent
+- **THEN** both requests carry `disable_web_page_preview` true
+
 ### Requirement: Respect the Telegram length limit
 The system SHALL shorten a message longer than 4096 characters instead of failing, so that the text sent to Telegram is at most 4096 characters and ends with "…" when shortened.
 

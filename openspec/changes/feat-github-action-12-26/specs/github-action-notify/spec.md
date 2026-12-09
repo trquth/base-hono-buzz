@@ -24,6 +24,17 @@ The system SHALL build the request body from the GitHub run context: repository,
 - **WHEN** a branch name or message contains quotes, backslashes or newlines
 - **THEN** the body is still valid JSON carrying the value unchanged
 
+### Requirement: Optional project details
+The system SHALL accept the optional inputs `project`, `failed_stage` and `live_url`, add `project`, `failedStage` and `liveUrl` to the body only when they are not empty, and always add the actor that started the run as `actor`.
+
+#### Scenario: Inputs given
+- **WHEN** the workflow runs with project "Lexigram990", failed_stage "Build and test" and live_url "https://app.example.com" as user "dev"
+- **THEN** the body has project "Lexigram990", failedStage "Build and test", liveUrl "https://app.example.com" and actor "dev"
+
+#### Scenario: Inputs omitted
+- **WHEN** none of the optional inputs is given
+- **THEN** the body has no `project`, `failedStage` or `liveUrl` field
+
 ### Requirement: Notification never fails the build
 The system SHALL NOT fail the calling workflow run when the notification cannot be delivered, and SHALL report the HTTP status in the job log.
 
