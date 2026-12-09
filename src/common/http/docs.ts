@@ -20,12 +20,25 @@ function decodeBasic(header: string | undefined): [string, string] {
   }
 }
 
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** Exact match on the request URL's hostname: `localhost.example.com` is not local. */
+function isLocalRequest(url: string): boolean {
+  try {
+    return LOCAL_HOSTNAMES.has(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Off unless `SWAGGER_ENABLED` is exactly "true" (then a plain 404, revealing nothing);
- * when on, Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD`, compared in constant time. Empty values fail closed.
+ * when on, no login on localhost (`pnpm start:dev`), otherwise Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD`,
+ * compared in constant time. Empty values fail closed.
  */
 const docsGate = createMiddleware<DocsBindings>(async (c, next) => {
   if (c.env.SWAGGER_ENABLED !== 'true') throw err(404, ErrorCode.NOT_FOUND, 'Not found.')
+  if (isLocalRequest(c.req.url)) return next()
   const user = c.env.SWAGGER_USER ?? ''
   const password = c.env.SWAGGER_PASSWORD ?? ''
   const [u, p] = decodeBasic(c.req.header('authorization'))

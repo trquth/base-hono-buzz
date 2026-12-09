@@ -47,7 +47,7 @@ The shared code is in `src/common/http/` (the Passmoji API layout); import it, n
 Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that validate requests generate the OpenAPI 3.1 document, so docs cannot drift. `OpenAPIHono({ defaultHook: validationHook })` keeps the 422 `details` behavior.
 
 - `GET /docs-json` (the document) and `GET /docs` (Swagger UI, assets from a CDN) are mounted by `mountDocs` in `src/common/http/docs.ts`.
-- **Off unless `SWAGGER_ENABLED` is exactly `true`**: otherwise a plain 404, revealing nothing (even to valid credentials). When on, Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD` in constant time; wrong, missing or unconfigured credentials give 401 with `WWW-Authenticate`.
+- **Off unless `SWAGGER_ENABLED` is exactly `true`**: otherwise a plain 404, revealing nothing (even to valid credentials). When on, **no login on localhost** (the request URL's hostname is exactly `localhost`, `127.0.0.1` or `[::1]`, so `pnpm start:dev` opens straight into the docs; look-alikes such as `localhost.example.com` do not count, and the `Host` header is not trusted). Every other host needs Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD` in constant time; wrong, missing or unconfigured credentials give 401 with `WWW-Authenticate`.
 - Only `POST /notify` lists the `Bearer` security scheme; `/` and `/health` list none.
 - A new route: define it with `createRoute` (tags, summary, request schema, responses built from `openapi.ts`, `security` if protected) and register it with `.openapi(route, handler)`; return `ok(c, data, 200)` so the handler type matches the documented response.
 

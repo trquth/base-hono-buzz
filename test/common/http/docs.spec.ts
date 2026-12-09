@@ -9,7 +9,10 @@ const basic = (u: string, p: string) => ({ authorization: `Basic ${btoa(`${u}:${
 const good = basic(USER, PASSWORD)
 
 const app = () => createApp({ notifications: new InMemoryNotificationRepository() })
-const get = (path: string, headers: Record<string, string> = {}, env: Env = on) => app().request(path, { headers }, env)
+// Hono's `request('/x')` uses http://localhost, which is exempt from the login; tests use a public host.
+const PUBLIC = 'https://notifier.example.com'
+const get = (path: string, headers: Record<string, string> = {}, env: Env = on) =>
+  app().request(path.startsWith('http') ? path : PUBLIC + path, { headers }, env)
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -87,6 +90,50 @@ describe('docs are behind Basic auth', () => {
     const out = bodies.join('') + JSON.stringify(spies.map((s) => s.mock.calls))
     expect(out).not.toContain(PASSWORD)
     expect(out).not.toContain('guess-password')
+  })
+})
+
+describe('no login on localhost', () => {
+  it.each(['http://localhost', 'http://127.0.0.1:8787', 'http://[::1]:5173'])('serves %s without credentials', async (origin) => {
+    const doc = await get(`${origin}/docs-json`)
+    expect(doc.status).toBe(200)
+    expect(((await doc.json()) as any).openapi).toBe('3.1.0')
+    expect((await get(`${origin}/docs`)).status).toBe(200)
+  })
+
+  it('still accepts the configured credentials locally', async () => {
+    expect((await get('http://localhost/docs-json', good)).status).toBe(200)
+  })
+
+  it('needs no credentials configured locally either', async () => {
+    expect((await get('http://localhost/docs-json', {}, { SWAGGER_ENABLED: 'true' } as unknown as Env)).status).toBe(200)
+  })
+
+  it('keeps docs off locally unless enabled', async () => {
+    for (const path of ['/docs', '/docs-json']) {
+      const res = await get(`http://localhost${path}`, {}, { SWAGGER_ENABLED: 'false' } as unknown as Env)
+      expect(res.status).toBe(404)
+    }
+  })
+
+  it.each([
+    'https://localhost.example.com',
+    'https://127.0.0.1.example.com',
+    'https://notlocalhost',
+    'https://[::2]'
+  ])('still requires a login on %s', async (origin) => {
+    const res = await get(`${origin}/docs-json`)
+    expect(res.status).toBe(401)
+    expect((await get(`${origin}/docs-json`, good)).status).toBe(200)
+  })
+
+  it('does not trust the Host header', async () => {
+    const res = await get('/docs-json', { host: 'localhost' })
+    expect(res.status).toBe(401)
+  })
+
+  it('does not open /notify', async () => {
+    expect((await get('http://localhost/notify')).status).toBe(401)
   })
 })
 

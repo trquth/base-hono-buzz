@@ -40,6 +40,29 @@ The system SHALL require HTTP Basic credentials equal to `SWAGGER_USER` and `SWA
 - **WHEN** docs are enabled but `SWAGGER_PASSWORD` is empty
 - **THEN** every request to `/docs` and `/docs-json` answers 401
 
+### Requirement: No login on localhost
+The system SHALL serve `/docs` and `/docs-json` without asking for credentials when docs are enabled and the request URL's hostname is `localhost`, `127.0.0.1` or `[::1]`, and SHALL still require Basic auth for every other hostname.
+
+#### Scenario: Local request
+- **WHEN** docs are enabled and a client sends GET `http://localhost/docs-json` without credentials
+- **THEN** the response status is 200
+
+#### Scenario: Other hosts still need a login
+- **WHEN** docs are enabled and a client sends GET `https://notifier.example.com/docs-json` without credentials
+- **THEN** the response status is 401
+
+#### Scenario: Disabled stays disabled locally
+- **WHEN** `SWAGGER_ENABLED` is not "true" and a client sends GET `http://localhost/docs`
+- **THEN** the response status is 404
+
+#### Scenario: Look-alike hostnames
+- **WHEN** docs are enabled and the hostname is `localhost.example.com` or `127.0.0.1.example.com`
+- **THEN** the response status is 401
+
+#### Scenario: Local login still works
+- **WHEN** docs are enabled and a client sends the configured credentials to `http://localhost/docs-json`
+- **THEN** the response status is 200
+
 ### Requirement: The document describes every route
 The system SHALL describe GET `/`, GET `/health` and POST `/notify` in the OpenAPI document, including the request body of POST `/notify` generated from its validation schema, the success envelope, the failure envelope with the codes 401, 422 and 502, and the Bearer security scheme on POST `/notify` only.
 

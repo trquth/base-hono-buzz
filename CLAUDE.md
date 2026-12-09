@@ -22,7 +22,7 @@ This project uses **pnpm**; `AGENTS.md` writes commands for npm, so translate th
 - `pnpm typecheck`: `cf workers types && tsc`; also regenerates `.cloudflare/types` (`Env`), so run it after editing `cloudflare.config.ts`
 - `pnpm build`: `cf build`
 - `pnpm run deploy`: `cf deploy` (plain `pnpm deploy` is a different built-in pnpm command)
-- `pnpm dev`: humans only
+- `pnpm start:dev`: `cf dev`, humans only
 - `pnpm test`: Vitest (`vitest run`); a single file: `pnpm test test/lib/telegram.spec.ts`; a single test: add `-t "<name>"`
 - No linter is configured yet.
 

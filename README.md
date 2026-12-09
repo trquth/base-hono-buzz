@@ -1,7 +1,7 @@
 ```txt
 pnpm install
 cp .env.example .env   # then fill in the Telegram bot token and chat id
-pnpm dev
+pnpm start:dev
 ```
 
 ```txt
@@ -55,4 +55,4 @@ Set `NOTIFY_URL` (the deployed Worker) and `NOTIFY_API_KEY` as repository secret
 
 ## API docs
 
-Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth (`SWAGGER_USER` / `SWAGGER_PASSWORD`). `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.
+Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth (`SWAGGER_USER` / `SWAGGER_PASSWORD`) on every host except `localhost`, `127.0.0.1` and `[::1]`, where no login is asked. `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.

@@ -15,3 +15,8 @@
 
 - [x] 3.1 Update `docs/architecture.md`, `docs/deployment.md`, `docs/coding-standards.md` (routes use `createRoute`), `docs/ai-instructions.md` (never log docs credentials) and `README.md`; verify they match the code.
 - [x] 3.2 Run `openspec validate --all --strict`, `pnpm typecheck`, `pnpm build`, `pnpm test`, and a `pnpm exec hono request /docs-json` smoke check; verify all pass.
+
+## 4. Local access without a login
+
+- [x] 4.1 Skip the Basic-auth check for the local hostnames in `src/common/http/docs.ts`, and make the existing docs tests use a non-local host (`https://notifier.example.com`); verify `test/common/http/docs.spec.ts` covers every scenario of "No login on localhost" (local, other host, disabled locally, look-alike hostnames, credentials still accepted locally).
+- [x] 4.2 Update `docs/architecture.md`, `docs/deployment.md` and `README.md`; verify the docs say no login is asked on localhost and Basic auth still applies elsewhere, then run `openspec validate --all --strict`, `pnpm typecheck`, `pnpm build` and `pnpm test`.

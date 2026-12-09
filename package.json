@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "cf dev",
+    "start:dev": "cf dev",
     "build": "cf build",
     "deploy": "cf deploy",
     "typecheck": "cf workers types && tsc",
