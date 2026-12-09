@@ -6,7 +6,7 @@
 |---|---|---|
 | Route | `src/routes/x.route.ts` | `xRoute` (a `Hono` instance) |
 | Service | `src/services/x.service.ts` | named functions, no classes |
-| Repository | `src/repositories/x.repository.ts` | `XRepository` (abstract) + `TelegramXRepository` in `telegram-x.repository.ts` |
+| Repository | `src/repositories/x.repository.ts` | `XRepository` (abstract) + one implementation per platform, e.g. `TelegramXRepository` in `telegram-x.repository.ts` |
 | Fake | `src/common/testing/fakes.ts` | `InMemoryXRepository` |
 | Client | `src/lib/x.ts` | named functions (external API clients only) |
 | Shared HTTP code | `src/common/http/x.ts` | `ok`, `err`, `ErrorCode`, `validationHook`: import these, never rebuild a response or error by hand |
@@ -16,9 +16,9 @@
 
 ## Services and repositories
 
-- A service takes the abstract repository as an argument (`notifyBuild(repo, input)`); it never imports a concrete repository, `lib/telegram.ts`, `c` or `env`.
+- A service takes the abstract repository as an argument (`notifyBuild(repo, input)`); it never imports a concrete repository, `lib/*`, `c` or `env`.
 - Repositories contain no business rules. Routes reach them only through `c.var`.
-- Tests inject `InMemoryNotificationRepository` with `createApp({ notifications })`.
+- Tests inject `InMemoryNotificationRepository` with `createApp({ notifiers: [fake] })`.
 
 ## Routes
 
@@ -45,13 +45,19 @@
 - Call other services only through `httpRequest` (`src/common/http/http-client.ts`); never call `fetch` directly. It adds the timeout and JSON handling, and its `HttpClientError` carries no URL.
 - A client in `src/lib/` maps the status and `HttpClientError.kind` to an `AppError` (`err(...)`); it never lets a raw fetch error escape.
 
-## Telegram
+## Platforms (Telegram, Slack, Discord)
 
-- Send with `parse_mode: 'HTML'` and link previews off. By default `sendMessage` takes plain text: it truncates to 4096 characters and escapes it. A service that needs bold or links builds the HTML itself and sends it with `{ html: true }`: it must escape **every** interpolated value with `escapeHtml` (and `escapeHtmlAttribute` inside `href="..."`), never put caller text in markup, and keep the field limits low enough that the message fits 4096 characters (HTML mode does not truncate).
-- One function per Bot API method in `src/lib/telegram.ts`; callers never build Telegram URLs.
+- One client per platform in `src/lib/` (`telegram.ts`, `slack.ts`, `discord.ts`), built on `httpRequest`, one function per call; callers never build platform URLs. Every failure becomes a fixed-message 502 (`TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`) that never contains a token or webhook URL.
+- A client takes plain text by default (it escapes and, if needed, shortens it) or, with `{ markup: true }`, markup built by a service: sent as is. A service that needs bold or links builds the markup itself, escapes **every** interpolated value for that platform and never puts caller text in markup:
+  - Telegram HTML (`parse_mode: 'HTML'`, link previews off): `escapeHtml`, and `escapeHtmlAttribute` inside `href="..."`. Limit 4096.
+  - Slack mrkdwn: `escapeSlack` (`& < >`), so `<!channel>` and link syntax cannot be written. Limit 3000 for plain text.
+  - Discord Markdown: `escapeDiscord`, links as `[text](<url>)`, and mentions always disabled (`allowed_mentions: { parse: [] }`). Limit 2000.
+- A service fits its message to the platform limit (note first, then free-text fields) instead of truncating the whole text, so the run link survives.
+- Webhook URLs are secrets: accept only https on the platform's own host (`isSlackWebhookUrl`, `isDiscordWebhookUrl`), and never log them.
+- Adding a platform: a client in `src/lib/`, a repository with `platform`, a case in `createNotifiers`, a style in `notify.service.ts`, the secret in `cloudflare.config.ts` and `.env.example`, tests with mocked `fetch`.
 
 ## Tooling
 
 - Package manager: pnpm. Type check: `pnpm typecheck`. Build: `pnpm build`.
-- Tests: `pnpm test` (Vitest, `test/**/*.spec.ts`, type-checked by `pnpm typecheck`); call the app with `app.request(...)` and mock `fetch` for Telegram. A test never calls the real Telegram API.
+- Tests: `pnpm test` (Vitest, `test/**/*.spec.ts`, type-checked by `pnpm typecheck`); call the app with `app.request(...)` and mock `fetch` for the platforms. A test never calls the real Telegram, Slack or Discord API.
 - Done means `pnpm typecheck && pnpm build && pnpm test` pass.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PLATFORMS } from '../common/notify/platform.ts'
 
 const text = (max: number) => z.string().trim().min(1, 'Required.').max(max, `Must be at most ${max} characters.`)
 
@@ -14,6 +15,13 @@ const httpsUrl = z
     }
   }, 'Must be an https URL.')
 
+/** Optional: which platforms to send to. Omitted means every platform the server has configured. */
+export const platformsField = z
+  .array(z.enum(PLATFORMS, 'Must be telegram, slack or discord.'))
+  .min(1, 'Name at least one platform.')
+  .max(PLATFORMS.length, `At most ${PLATFORMS.length} platforms.`)
+  .optional()
+
 /** Unknown keys (e.g. a caller-supplied chat id) are stripped, not rejected. */
 export const notifySchema = z.object({
   status: z.enum(['success', 'failure', 'cancelled'], 'Must be success, failure or cancelled.'),
@@ -26,7 +34,8 @@ export const notifySchema = z.object({
   project: text(200).optional(),
   actor: text(100).optional(),
   liveUrl: httpsUrl.optional(),
-  failedStage: text(200).optional()
+  failedStage: text(200).optional(),
+  platforms: platformsField
 })
 
 export type NotifyInput = z.infer<typeof notifySchema>

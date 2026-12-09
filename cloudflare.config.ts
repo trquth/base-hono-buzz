@@ -10,6 +10,9 @@ export default defineConfig({
       // Secrets: local values go in .env (see .env.example).
       TELEGRAM_BOT_TOKEN: bindings.secret(),
       TELEGRAM_CHAT_ID: bindings.secret(),
+      // Optional platforms: a webhook URL that is unset (or not on the platform's own host) leaves that platform off.
+      SLACK_WEBHOOK_URL: bindings.secret(),
+      DISCORD_WEBHOOK_URL: bindings.secret(),
       NOTIFY_API_KEY: bindings.secret(),
       // API docs (/docs, /docs-json): off unless SWAGGER_ENABLED is "true"; then behind Basic auth.
       SWAGGER_ENABLED: bindings.secret(),

@@ -8,7 +8,7 @@ const on = { SWAGGER_ENABLED: 'true', SWAGGER_USER: USER, SWAGGER_PASSWORD: PASS
 const basic = (u: string, p: string) => ({ authorization: `Basic ${btoa(`${u}:${p}`)}` })
 const good = basic(USER, PASSWORD)
 
-const app = () => createApp({ notifications: new InMemoryNotificationRepository() })
+const app = () => createApp({ notifiers: [new InMemoryNotificationRepository()] })
 // Hono's `request('/x')` uses http://localhost, which is exempt from the login; tests use a public host.
 const PUBLIC = 'https://notifier.example.com'
 const get = (path: string, headers: Record<string, string> = {}, env: Env = on) =>

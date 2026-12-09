@@ -1,5 +1,6 @@
 import { ErrorCode, err } from '../common/http/error-code.ts'
 import { httpRequest } from '../common/http/http-client.ts'
+import { truncate as shorten } from '../common/notify/text.ts'
 
 export type TelegramCredentials = {
   botToken: string
@@ -22,16 +23,12 @@ export function escapeHtmlAttribute(text: string): string {
 
 export type TelegramSendOptions = {
   /** `text` is already Telegram HTML (every value escaped by the caller): sent as is, never truncated. */
-  html?: boolean
+  markup?: boolean
 }
 
-/** Shortens `text` to at most `max` UTF-16 units, ending with "…". Never splits a surrogate pair. */
+/** Shortens `text` to at most `max` UTF-16 units (default 4096), ending with "…". */
 export function truncate(text: string, max: number = MAX_MESSAGE_LENGTH): string {
-  if (text.length <= max) return text
-  let end = max - 1
-  const last = text.charCodeAt(end - 1)
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1
-  return text.slice(0, end) + '…'
+  return shorten(text, max)
 }
 
 type TelegramResponse = {
@@ -46,7 +43,7 @@ function telegramError(extra?: Record<string, unknown>) {
 
 /**
  * Sends a message to the configured chat with parse mode HTML and link previews off.
- * By default `text` is plain: it is truncated to 4096 characters and HTML-escaped. With `{ html: true }` it is
+ * By default `text` is plain: it is truncated to 4096 characters and HTML-escaped. With `{ markup: true }` it is
  * trusted Telegram HTML built by the caller (escape every value with `escapeHtml`) and is sent as is.
  * Any failure is thrown as a 502 TELEGRAM_ERROR whose message and fields never contain the bot token.
  */
@@ -61,7 +58,7 @@ export async function sendMessage(
       method: 'POST',
       json: {
         chat_id: chatId,
-        text: options.html ? text : escapeHtml(truncate(text)),
+        text: options.markup ? text : escapeHtml(truncate(text)),
         parse_mode: 'HTML',
         disable_web_page_preview: true
       },

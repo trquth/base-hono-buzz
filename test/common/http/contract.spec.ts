@@ -6,7 +6,7 @@ import { ErrorCode, err } from '../../../src/common/http/error-code.ts'
 import { validationHook } from '../../../src/common/http/validation.ts'
 import { InMemoryNotificationRepository } from '../../../src/common/testing/fakes.ts'
 
-const app = () => createApp({ notifications: new InMemoryNotificationRepository() })
+const app = () => createApp({ notifiers: [new InMemoryNotificationRepository()] })
 
 afterEach(() => vi.restoreAllMocks())
 

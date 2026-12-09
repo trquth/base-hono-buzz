@@ -18,7 +18,7 @@ const valid = {
 
 function setup(failWith?: Error) {
   const fake = new InMemoryNotificationRepository(failWith)
-  const app = createApp({ notifications: fake })
+  const app = createApp({ notifiers: [fake] })
   const send = (body: unknown, auth: string | null = `Bearer ${KEY}`) =>
     app.request(
       '/notify',
@@ -39,10 +39,10 @@ describe('POST /notify', () => {
     const { fake, send } = setup()
     const res = await send(valid)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ success: true, data: { sent: true }, message: 'OK', timestamp: expect.any(String) })
+    expect(await res.json()).toEqual({ success: true, data: { sent: true, results: { telegram: 'sent' } }, message: 'OK', timestamp: expect.any(String) })
     expect(fake.sent).toHaveLength(1)
     expect(fake.sent[0]).toContain('✅ 🎉 <b>Build succeeded</b>')
-    expect(fake.sentWith).toEqual([{ html: true }])
+    expect(fake.sentWith).toEqual([{ markup: true }])
   })
 
   it('includes the optional note', async () => {
@@ -122,7 +122,7 @@ describe('POST /notify', () => {
   })
 
   it('does not accept GET', async () => {
-    const { app } = { app: createApp({ notifications: new InMemoryNotificationRepository() }) }
+    const { app } = { app: createApp({ notifiers: [new InMemoryNotificationRepository()] }) }
     const res = await app.request('/notify', { headers: { authorization: `Bearer ${KEY}` } }, env)
     expect(res.status).toBe(404)
   })

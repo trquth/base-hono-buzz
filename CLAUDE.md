@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# Telegram Notifier
+# Build Notifier
 
-A Hono app on Cloudflare Workers that wraps the Telegram Bot API so a GitHub Action can notify a chat when a build completes. The repo is still mostly the Hono starter (`src/index.ts` serves `GET /`); the docs describe the planned shape.
+A Hono app on Cloudflare Workers that sends build notifications to Telegram, Slack and Discord, so a GitHub Action can notify chats when a build completes. The repo is still mostly the Hono starter (`src/index.ts` serves `GET /`); the docs describe the planned shape.
 
 @docs/README.md
 @docs/architecture.md

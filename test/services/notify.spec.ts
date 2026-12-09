@@ -12,6 +12,22 @@ const input: NotifyInput = {
   workflow: 'CI',
   runUrl: RUN
 }
+/** Every field at its schema limit, each filled with `ch`. */
+function worst(ch: string): NotifyInput {
+  return notifySchema.parse({
+    status: 'failure',
+    repo: ch.repeat(200),
+    branch: ch.repeat(200),
+    commit: ch.repeat(64),
+    workflow: ch.repeat(200),
+    runUrl: 'https://x.dev/' + 'u'.repeat(486),
+    message: ch.repeat(1000),
+    project: ch.repeat(200),
+    actor: ch.repeat(100),
+    liveUrl: 'https://x.dev/' + 'l'.repeat(486),
+    failedStage: ch.repeat(200)
+  })
+}
 const lines = (i: Partial<NotifyInput> = {}) => formatBuildMessage({ ...input, ...i }).split('\n')
 
 describe('formatBuildMessage', () => {
@@ -121,12 +137,109 @@ describe('formatBuildMessage', () => {
   })
 })
 
+describe('formatBuildMessage on Slack', () => {
+  const slack = (i: Partial<NotifyInput> = {}) => formatBuildMessage({ ...input, ...i }, 'slack').split('\n')
+
+  it('uses the same layout with mrkdwn', () => {
+    expect(slack({ actor: 'dev', project: 'Lexi' })).toEqual([
+      '✅ 🎉 *Build succeeded*',
+      '🧩 Project: Lexi',
+      '📦 Repo: acme/app',
+      '🌿 Branch: main',
+      '🔖 Commit: 0123456',
+      '⚙️ Workflow: CI',
+      '👤 By: dev',
+      `🔗 <${RUN}|View run>`
+    ])
+  })
+
+  it('reads a cancelled run as a failure with the job line', () => {
+    const l = slack({ status: 'cancelled', failedStage: 'Deploy' })
+    expect(l[0]).toBe('❌ 🚨 *Build failed*')
+    expect(l[2]).toBe('💥 Job: Deploy (cancelled)')
+  })
+
+  it('cannot inject mentions or links through a value', () => {
+    const text = formatBuildMessage({ ...input, branch: '<!channel>', message: '<https://evil.dev|click> & more' }, 'slack')
+    expect(text).toContain('🌿 Branch: &lt;!channel&gt;')
+    expect(text).toContain('📝 Note: &lt;https://evil.dev|click&gt; &amp; more')
+    expect(text.match(/</g)).toHaveLength(1)
+  })
+
+  it('encodes a pipe in the run URL so the link text cannot change', () => {
+    expect(slack({ runUrl: 'https://x.dev/a|b&c' }).at(-1)).toBe('🔗 <https://x.dev/a%7Cb&amp;c|View run>')
+  })
+
+  it('stays within the Slack limit with every field at its limit', () => {
+    expect(formatBuildMessage(worst('&'), 'slack').length).toBeLessThanOrEqual(3000)
+  })
+})
+
+describe('formatBuildMessage on Discord', () => {
+  const discord = (i: Partial<NotifyInput> = {}) => formatBuildMessage({ ...input, ...i }, 'discord').split('\n')
+
+  it('uses the same layout with Markdown', () => {
+    expect(discord({ actor: 'dev' })).toEqual([
+      '✅ 🎉 **Build succeeded**',
+      '🧩 Project: app',
+      '📦 Repo: acme/app',
+      '🌿 Branch: main',
+      '🔖 Commit: 0123456',
+      '⚙️ Workflow: CI',
+      '👤 By: dev',
+      `🔗 [View run](<${RUN}>)`
+    ])
+  })
+
+  it('shows the live URL without an embed', () => {
+    expect(discord({ liveUrl: 'https://app.example.com/a_b' })[2]).toBe('🚀 Live: <https://app.example.com/a_b>')
+  })
+
+  it('escapes Markdown in values so they are shown as written', () => {
+    const l = discord({ branch: 'feat/**x**', message: '[click](https://evil.dev) `x`' })
+    expect(l).toContain('🌿 Branch: feat/\\*\\*x\\*\\*')
+    expect(l).toContain('📝 Note: \\[click\\]\\(https://evil.dev\\) \\`x\\`')
+  })
+
+  it('encodes characters that would end the link URL', () => {
+    expect(discord({ runUrl: 'https://x.dev/a>b c' }).at(-1)).toBe('🔗 [View run](<https://x.dev/a%3Eb%20c>)')
+  })
+
+  it('stays within 2000 characters with every field at its limit, keeping the run link', () => {
+    for (const ch of ['a', '*']) {
+      const text = formatBuildMessage(worst(ch), 'discord')
+      expect(text.length).toBeLessThanOrEqual(2000)
+      expect(text).toContain('[View run](<https://x.dev/')
+    }
+  })
+
+  it('shortens the note first, keeping the other fields whole', () => {
+    const text = formatBuildMessage({ ...worst('a'), message: 'n'.repeat(1000) }, 'discord')
+    expect(text.length).toBeLessThanOrEqual(2000)
+    expect(text).toContain('📦 Repo: ' + 'a'.repeat(200))
+  })
+})
+
+describe('formatBuildMessage limits on Telegram', () => {
+  it('fits 4096 characters even when escaping expands every character', () => {
+    const text = formatBuildMessage(worst('&'), 'telegram')
+    expect(text.length).toBeLessThanOrEqual(4096)
+    expect(text).toContain('View run</a>')
+  })
+})
+
 describe('notifyBuild', () => {
+  it('formats for the repository platform', async () => {
+    const repo = new InMemoryNotificationRepository(undefined, 'discord')
+    await notifyBuild(repo, input)
+    expect(repo.sent).toEqual([formatBuildMessage(input, 'discord')])
+  })
+
   it('sends one formatted HTML message through the repository', async () => {
     const repo = new InMemoryNotificationRepository()
     await notifyBuild(repo, input)
     expect(repo.sent).toEqual([formatBuildMessage(input)])
-    expect(repo.sentWith).toEqual([{ html: true }])
+    expect(repo.sentWith).toEqual([{ markup: true }])
   })
 
   it('propagates a delivery failure unchanged', async () => {

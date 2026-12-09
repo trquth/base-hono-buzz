@@ -7,7 +7,7 @@ const env = { NOTIFY_API_KEY: KEY } as unknown as Env
 
 function setup() {
   const fake = new InMemoryNotificationRepository()
-  const app = createApp({ notifications: fake })
+  const app = createApp({ notifiers: [fake] })
   return { app, fake }
 }
 

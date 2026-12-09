@@ -1,4 +1,5 @@
 import { z } from '@hono/zod-openapi'
+import { PLATFORMS } from '../notify/platform.ts'
 
 /** `{ success: true, data, message, timestamp }`, documented for a given `data` schema. */
 export const successEnvelopeSchema = <T extends z.ZodType>(data: T) =>
@@ -35,4 +36,14 @@ export const okResponse = <T extends z.ZodType>(data: T, description = 'Success'
 
 export const unauthorizedResponse = errorResponse('Missing or invalid API key (`UNAUTHORIZED`).')
 export const validationResponse = errorResponse('Invalid request body (`VALIDATION_ERROR`, with `error.details`).')
-export const telegramResponse = errorResponse('Telegram could not deliver the message (`TELEGRAM_ERROR`).')
+export const deliveryResponse = errorResponse(
+  'No platform could deliver the message (`TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, or `NOTIFICATION_ERROR` with `error.platforms` when several failed).'
+)
+
+/** `data` of a successful notify call: `results` says, per platform, whether the message was sent. */
+export const sentSchema = z.object({
+  sent: z.literal(true),
+  results: z
+    .partialRecord(z.enum(PLATFORMS), z.enum(['sent', 'failed']))
+    .openapi({ example: { telegram: 'sent', slack: 'sent' } })
+})

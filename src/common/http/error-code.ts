@@ -3,6 +3,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 
 export const ErrorCode = {
   TELEGRAM_ERROR: 'TELEGRAM_ERROR',
+  SLACK_ERROR: 'SLACK_ERROR',
+  DISCORD_ERROR: 'DISCORD_ERROR',
+  /** Every selected platform failed (more than one). */
+  NOTIFICATION_ERROR: 'NOTIFICATION_ERROR',
+  /** No notification platform is configured on the server. */
+  NOT_CONFIGURED: 'NOT_CONFIGURED',
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',

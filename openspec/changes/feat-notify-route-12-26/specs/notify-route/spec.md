@@ -11,7 +11,7 @@ The system SHALL accept POST `/notify` with a JSON body `{ status, repo, branch,
 
 #### Scenario: Successful build
 - **WHEN** an authorized client sends POST `/notify` with status "success", repo "acme/app", branch "main", commit "0123456789abcdef", workflow "CI", runUrl "https://github.com/acme/app/actions/runs/1"
-- **THEN** the response status is 200 and the body data is `{ "sent": true }`
+- **THEN** the response status is 200 and the body data is `{ "sent": true, "results": { ... } }` with one entry per platform
 - **AND** exactly one message is sent
 
 #### Scenario: Optional note
@@ -96,13 +96,32 @@ The system SHALL send an HTML message in the layout of the Lexigram990 build not
 - **WHEN** the commit is "0123456789abcdef"
 - **THEN** the sent text contains "0123456" and not "0123456789"
 
+### Requirement: Message in each platform's markup
+The system SHALL write the same layout in the markup of the platform it is sent to: Telegram HTML, Slack mrkdwn (`*bold*`, `<url|View run>`) and Discord Markdown (`**bold**`, `[View run](<url>)`), and SHALL keep each message within the platform's limit (Telegram 4096, Slack 3000, Discord 2000 characters) by shortening the note first and then the free-text fields, so the run link stays whole.
+
+#### Scenario: Slack
+- **WHEN** a success report is sent to Slack
+- **THEN** the first line is `✅ 🎉 *Build succeeded*` and the last is `🔗 <https://github.com/acme/app/actions/runs/1|View run>`
+
+#### Scenario: Discord
+- **WHEN** a success report is sent to Discord
+- **THEN** the first line is `✅ 🎉 **Build succeeded**` and the last is `🔗 [View run](<https://github.com/acme/app/actions/runs/1>)`
+
+#### Scenario: Escaping expands the text
+- **WHEN** every field is at its limit and made only of characters that the platform escapes
+- **THEN** the message is within the platform's limit and still ends with the run link
+
 ### Requirement: Values cannot inject markup
-The system SHALL escape `&`, `<` and `>` in every value it puts in the message, and `"` as well in the run link, so that no caller value can add, close or change HTML.
+The system SHALL escape every value it puts in the message for the platform it is sent to (Telegram: `&`, `<`, `>` and `"` in the link; Slack: `&`, `<`, `>`; Discord: the Markdown characters), so that no caller value can add markup, links or mentions.
 
 #### Scenario: Markup in a value
 - **WHEN** branch is `<script>alert(1)</script>` and message is `a & b <i>`
 - **THEN** the message contains `&lt;script&gt;alert(1)&lt;/script&gt;` and `a &amp; b &lt;i&gt;`
 - **AND** the only tags in the message are the headline's `<b>` and the link's `<a>`
+
+#### Scenario: Mentions and links on Slack and Discord
+- **WHEN** branch is `<!channel>` on Slack, or message is `[click](https://evil.dev)` on Discord
+- **THEN** Slack shows `&lt;!channel&gt;` and Discord shows the text with its Markdown backslash-escaped
 
 #### Scenario: Quote in the run link
 - **WHEN** the run URL is `https://x.dev/a"b`

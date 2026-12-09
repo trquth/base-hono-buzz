@@ -12,6 +12,7 @@ name: Notify
 #       project: My App                 # optional, defaults to the repository name
 #       failed_stage: Build and test    # optional, shown on failures
 #       live_url: https://app.example.com   # optional, shown on success
+#       platforms: telegram,slack       # optional, defaults to every platform the server has configured
 #     secrets:
 #       NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
 #       NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
@@ -35,6 +36,11 @@ on:
         default: ''
       failed_stage:
         description: Optional name of the stage that failed, shown on failures
+        type: string
+        required: false
+        default: ''
+      platforms:
+        description: Optional comma-separated platforms to notify (telegram, slack, discord); empty means every configured one
         type: string
         required: false
         default: ''
@@ -67,6 +73,7 @@ jobs:
           NOTIFY_PROJECT: ${{ inputs.project }}
           NOTIFY_FAILED_STAGE: ${{ inputs.failed_stage }}
           NOTIFY_LIVE_URL: ${{ inputs.live_url }}
+          NOTIFY_PLATFORMS: ${{ inputs.platforms }}
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
@@ -90,10 +97,12 @@ jobs:
             --arg status "$STATUS" --arg repo "$REPO" --arg branch "$BRANCH" \
             --arg commit "$COMMIT" --arg workflow "$WORKFLOW" --arg runUrl "$RUN_URL" \
             --arg message "$NOTIFY_MESSAGE" --arg project "$NOTIFY_PROJECT" --arg failedStage "$NOTIFY_FAILED_STAGE" \
-            --arg liveUrl "$NOTIFY_LIVE_URL" --arg actor "$ACTOR" \
+            --arg liveUrl "$NOTIFY_LIVE_URL" --arg actor "$ACTOR" --arg platforms "$NOTIFY_PLATFORMS" \
             '{status: $status, repo: $repo, branch: $branch, commit: $commit, workflow: $workflow, runUrl: $runUrl}
              + ({message: $message, project: $project, failedStage: $failedStage, liveUrl: $liveUrl, actor: $actor}
-                | with_entries(select(.value != "")))') || { echo "Could not build the payload."; exit 0; }
+                | with_entries(select(.value != "")))
+             + (($platforms | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $p
+                | if ($p | length) == 0 then {} else {platforms: $p} end)') || { echo "Could not build the payload."; exit 0; }
           RESPONSE_FILE=$(mktemp)
           # The key goes to curl on stdin, so it never appears in a command line.
           HTTP_CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$NOTIFY_API_KEY" | curl --silent \

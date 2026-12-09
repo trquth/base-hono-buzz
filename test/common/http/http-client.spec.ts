@@ -64,6 +64,25 @@ describe('httpRequest', () => {
     expect((await failure(httpRequest(SECRET_URL))).kind).toBe('invalid_json')
   })
 
+  it.each([
+    ['an empty body', () => new Response(null, { status: 204 })],
+    ['a plain-text body', () => new Response('ok', { status: 200 })]
+  ])('with lenient, %s gives undefined data and the status', async (_name, make) => {
+    stub(make)
+    const res = await httpRequest(SECRET_URL, { lenient: true })
+    expect(res.data).toBeUndefined()
+    expect(res.ok).toBe(true)
+  })
+
+  it('with lenient still parses a JSON body, and still fails on network errors', async () => {
+    stub(() => json({ a: 1 }, 429))
+    expect((await httpRequest(SECRET_URL, { lenient: true })).data).toEqual({ a: 1 })
+    stub(() => {
+      throw new TypeError('x')
+    })
+    expect((await failure(httpRequest(SECRET_URL, { lenient: true }))).kind).toBe('network')
+  })
+
   it('fails with network when fetch throws', async () => {
     stub(() => {
       throw new TypeError(`fetch failed for ${SECRET_URL}`)
@@ -79,7 +98,7 @@ describe('httpRequest', () => {
   })
 
   it('fails with timeout when the body read is aborted', async () => {
-    stub(() => ({ status: 200, ok: true, json: () => Promise.reject(new DOMException('t', 'TimeoutError')) }) as unknown as Response)
+    stub(() => ({ status: 200, ok: true, text: () => Promise.reject(new DOMException('t', 'TimeoutError')) }) as unknown as Response)
     expect((await failure(httpRequest(SECRET_URL))).kind).toBe('timeout')
   })
 

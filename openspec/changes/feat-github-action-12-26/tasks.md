@@ -15,3 +15,7 @@
 
 - [x] 3.1 Add the optional inputs `project`, `failed_stage` and `live_url` and the `ACTOR` env to `.github/workflows/notify.yml`, adding the fields to the `jq` payload only when non-empty; verify `test/workflow/notify.spec.ts` covers the "Optional project details" scenarios, including special characters in the values.
 - [x] 3.2 Update the caller snippet in `README.md`, `docs/architecture.md` and `docs/deployment.md`; verify the input names match the workflow.
+
+## 4. Platforms
+
+- [x] 4.1 Add the optional `platforms` input to `.github/workflows/notify.yml` (comma-separated, trimmed, added as an array only when non-empty); verify `test/workflow/notify.spec.ts` covers the "Optional platforms" scenarios.

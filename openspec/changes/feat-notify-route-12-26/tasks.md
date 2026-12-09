@@ -17,3 +17,7 @@
 - [x] 3.1 Add the optional `project`, `actor`, `liveUrl` and `failedStage` fields to `src/schemas/notify.schema.ts`; verify `test/schemas/notify.spec.ts` covers valid, empty, non-https and too-long values.
 - [x] 3.2 Rewrite `formatBuildMessage` and `notifyBuild` in `src/services/notify.service.ts` (HTML layout, escaping, sent with `{ html: true }`); verify `test/services/notify.spec.ts` covers every "Message content" and "Values cannot inject markup" scenario and the 4096 bound.
 - [x] 3.3 Update `test/routes/notify.spec.ts` for the new text and the HTML option; verify the route scenarios still pass, then update `docs/architecture.md` (layout and body table), `docs/ai-instructions.md` and `README.md` (curl example).
+
+## 4. Per-platform messages
+
+- [x] 4.1 Render the message per platform in `src/services/notify.service.ts` (Telegram HTML, Slack mrkdwn, Discord Markdown) with escaping and limit fitting; verify `test/services/notify.spec.ts` covers the "Message in each platform's markup" and mention/link injection scenarios, including worst-case lengths.

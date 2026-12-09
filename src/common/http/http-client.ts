@@ -21,6 +21,11 @@ export type HttpRequestOptions = {
   json?: unknown
   /** Default 10 000. */
   timeoutMs?: number
+  /**
+   * For services whose success body is empty or not JSON (e.g. webhooks answering 204 or `ok`): an empty or
+   * non-JSON body gives `data` undefined instead of throwing. Only the status then tells success.
+   */
+  lenient?: boolean
 }
 
 export type HttpResponse<T> = {
@@ -36,7 +41,7 @@ const DEFAULT_TIMEOUT_MS = 10_000
  * A non-2xx status is returned (callers read error bodies); only a missing or non-JSON response throws.
  */
 export async function httpRequest<T = unknown>(url: string, options: HttpRequestOptions = {}): Promise<HttpResponse<T>> {
-  const { method = 'GET', headers, json, timeoutMs = DEFAULT_TIMEOUT_MS } = options
+  const { method = 'GET', headers, json, timeoutMs = DEFAULT_TIMEOUT_MS, lenient = false } = options
   const init: RequestInit = {
     method,
     headers: json === undefined ? headers : { 'content-type': 'application/json', ...headers },
@@ -51,10 +56,17 @@ export async function httpRequest<T = unknown>(url: string, options: HttpRequest
     throw new HttpClientError(isTimeout(error) ? 'timeout' : 'network')
   }
 
+  let raw: string
   try {
-    return { status: res.status, ok: res.ok, data: (await res.json()) as T }
+    raw = await res.text()
   } catch (error) {
-    throw new HttpClientError(isTimeout(error) ? 'timeout' : 'invalid_json')
+    throw new HttpClientError(isTimeout(error) ? 'timeout' : 'network')
+  }
+  try {
+    return { status: res.status, ok: res.ok, data: JSON.parse(raw) as T }
+  } catch {
+    if (lenient) return { status: res.status, ok: res.ok, data: undefined as T }
+    throw new HttpClientError('invalid_json')
   }
 }
 

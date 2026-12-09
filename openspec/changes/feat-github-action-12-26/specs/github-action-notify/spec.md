@@ -35,6 +35,17 @@ The system SHALL accept the optional inputs `project`, `failed_stage` and `live_
 - **WHEN** none of the optional inputs is given
 - **THEN** the body has no `project`, `failedStage` or `liveUrl` field
 
+### Requirement: Optional platforms
+The system SHALL accept the optional input `platforms`, a comma-separated list such as `telegram,slack`, and add it to the body as the array `platforms` only when it names at least one platform, ignoring spaces and empty items.
+
+#### Scenario: Platforms given
+- **WHEN** the workflow runs with platforms " slack , discord ,"
+- **THEN** the body has `platforms` equal to `["slack", "discord"]`
+
+#### Scenario: Platforms omitted
+- **WHEN** platforms is empty or only separators
+- **THEN** the body has no `platforms` field
+
 ### Requirement: Notification never fails the build
 The system SHALL NOT fail the calling workflow run when the notification cannot be delivered, and SHALL report the HTTP status in the job log.
 

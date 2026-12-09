@@ -48,6 +48,7 @@ function run(url: string, extra: Record<string, string> = {}): Promise<Result> {
         NOTIFY_PROJECT: '',
         NOTIFY_FAILED_STAGE: '',
         NOTIFY_LIVE_URL: '',
+        NOTIFY_PLATFORMS: '',
         ACTOR: '',
         REPO: 'acme/app',
         BRANCH: 'main',
@@ -137,9 +138,25 @@ describe('notify step', () => {
     expect(JSON.parse(seen[0]!.body)).toMatchObject({ failedStage: stage, project: 'My `App`', actor: 'dev"x' })
   })
 
+  it.each([
+    ['telegram,slack', ['telegram', 'slack']],
+    [' slack , discord ,', ['slack', 'discord']],
+    ['discord', ['discord']]
+  ])('sends the platforms %j as an array', async (value, expected) => {
+    const { seen, url } = await stub(200)
+    await run(url, { NOTIFY_PLATFORMS: value })
+    expect(JSON.parse(seen[0]!.body).platforms).toEqual(expected)
+  })
+
+  it.each(['', '  ', ',,'])('omits platforms when the input is %j', async (value) => {
+    const { seen, url } = await stub(200)
+    await run(url, { NOTIFY_PLATFORMS: value })
+    expect(JSON.parse(seen[0]!.body)).not.toHaveProperty('platforms')
+  })
+
   it('declares the optional inputs as not required', () => {
     const inputs = workflow.on.workflow_call.inputs
-    for (const name of ['project', 'failed_stage', 'live_url']) {
+    for (const name of ['project', 'failed_stage', 'live_url', 'platforms']) {
       expect(inputs[name].required).toBe(false)
       expect(inputs[name].type).toBe('string')
     }

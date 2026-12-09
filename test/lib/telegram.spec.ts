@@ -87,7 +87,7 @@ describe('sendMessage', () => {
 
   it('sends caller-built HTML exactly as given, with parse mode HTML', async () => {
     const f = mockFetch(() => json({ ok: true }))
-    await sendMessage(creds, '<b>Build failed</b> &amp; more', { html: true })
+    await sendMessage(creds, '<b>Build failed</b> &amp; more', { markup: true })
     const sent = JSON.parse(String(f.mock.calls[0]![1]?.body))
     expect(sent.text).toBe('<b>Build failed</b> &amp; more')
     expect(sent.parse_mode).toBe('HTML')
@@ -96,14 +96,14 @@ describe('sendMessage', () => {
   it('never truncates HTML mode', async () => {
     const f = mockFetch(() => json({ ok: true }))
     const html = '<b>' + 'a'.repeat(4000) + '</b>'
-    await sendMessage(creds, html, { html: true })
+    await sendMessage(creds, html, { markup: true })
     expect(JSON.parse(String(f.mock.calls[0]![1]?.body)).text).toBe(html)
   })
 
   it('turns link previews off for plain and HTML messages', async () => {
     const f = mockFetch(() => json({ ok: true }))
     await sendMessage(creds, 'plain')
-    await sendMessage(creds, '<b>x</b>', { html: true })
+    await sendMessage(creds, '<b>x</b>', { markup: true })
     for (const call of f.mock.calls) expect(JSON.parse(String(call[1]?.body)).disable_web_page_preview).toBe(true)
   })
 

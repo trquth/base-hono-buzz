@@ -5,7 +5,7 @@ import { InMemoryNotificationRepository } from '../../../src/common/testing/fake
 const env = { SWAGGER_ENABLED: 'true', SWAGGER_USER: 'u', SWAGGER_PASSWORD: 'p' } as unknown as Env
 
 async function document() {
-  const res = await createApp({ notifications: new InMemoryNotificationRepository() }).request(
+  const res = await createApp({ notifiers: [new InMemoryNotificationRepository()] }).request(
     '/docs-json',
     { headers: { authorization: `Basic ${btoa('u:p')}` } },
     env
@@ -16,9 +16,17 @@ async function document() {
 describe('OpenAPI document', () => {
   it('describes every route', async () => {
     const doc = await document()
-    expect(Object.keys(doc.paths).sort()).toEqual(['/', '/health', '/notify'])
+    expect(Object.keys(doc.paths).sort()).toEqual(['/', '/health', '/notify', '/notify/custom'])
     expect(doc.paths['/health'].get).toBeDefined()
     expect(doc.paths['/notify'].post).toBeDefined()
+  })
+
+  it('documents POST /notify/custom under its own tag, with Bearer security and all responses', async () => {
+    const post = (await document()).paths['/notify/custom'].post
+    expect(post.tags).toEqual(['Custom notification'])
+    expect(post.security).toEqual([{ Bearer: [] }])
+    expect(Object.keys(post.responses).sort()).toEqual(['200', '401', '422', '502'])
+    expect(post.requestBody.content['application/json'].schema.properties.format.enum).toEqual(['plain', 'html'])
   })
 
   it('generates the POST /notify body from the validation schema', async () => {

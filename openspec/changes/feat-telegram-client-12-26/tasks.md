@@ -25,5 +25,5 @@
 
 ## 5. HTML mode (added for the Lexigram990-style build message)
 
-- [x] 5.1 Add `sendMessage(creds, text, { html: true })` (text sent as is, never truncated), `escapeHtmlAttribute` and `disable_web_page_preview: true` to `src/lib/telegram.ts`; verify `test/lib/telegram.spec.ts` covers the "Send caller-built HTML as is" and "Link previews are off" scenarios and the updated request body.
-- [x] 5.2 Pass the option through `NotificationRepository.send(text, { html })`, `TelegramNotificationRepository` and the in-memory fake (which records the options); verify the repository tests cover it and update `docs/architecture.md` and `docs/coding-standards.md`.
+- [x] 5.1 Add `sendMessage(creds, text, { markup: true })` (text sent as is, never truncated), `escapeHtmlAttribute` and `disable_web_page_preview: true` to `src/lib/telegram.ts`; verify `test/lib/telegram.spec.ts` covers the "Send caller-built HTML as is" and "Link previews are off" scenarios and the updated request body.
+- [x] 5.2 Pass the option through `NotificationRepository.send(text, { markup })`, `TelegramNotificationRepository` and the in-memory fake (which records the options); verify the repository tests cover it and update `docs/architecture.md` and `docs/coding-standards.md`.

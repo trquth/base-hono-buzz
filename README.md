@@ -1,39 +1,143 @@
-```txt
+<div align="center">
+
+# Base Hono Buzz
+
+**Build notifications for Telegram, Slack and Discord.**
+
+A small Hono API on Cloudflare Workers that sends build results to the chat platforms you use. A GitHub Action (or any caller) posts a build report and it reaches every configured platform in a Lexigram990-style message, written in each platform's own markup. A second endpoint sends custom content. Pick the platforms per request, one failing platform never blocks the others, bearer auth, one response envelope, Swagger docs and tests.
+
+<a href="https://hono.dev"><img src="https://img.shields.io/badge/Hono-5-E36002.svg?logo=hono&logoColor=white" alt="Hono" /></a>
+<a href="https://workers.cloudflare.com"><img src="https://img.shields.io/badge/Cloudflare-Workers-F38020.svg?logo=cloudflare&logoColor=white" alt="Cloudflare Workers" /></a>
+<a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6.svg?logo=typescript&logoColor=white" alt="TypeScript" /></a>
+<a href="https://zod.dev"><img src="https://img.shields.io/badge/Zod-4-3E67B1.svg?logo=zod&logoColor=white" alt="Zod" /></a>
+<a href="https://core.telegram.org/bots/api"><img src="https://img.shields.io/badge/Telegram-Bot_API-26A5E4.svg?logo=telegram&logoColor=white" alt="Telegram" /></a>
+<a href="https://api.slack.com/messaging/webhooks"><img src="https://img.shields.io/badge/Slack-Webhooks-4A154B.svg?logo=slack&logoColor=white" alt="Slack" /></a>
+<a href="https://discord.com/developers/docs/resources/webhook"><img src="https://img.shields.io/badge/Discord-Webhooks-5865F2.svg?logo=discord&logoColor=white" alt="Discord" /></a>
+<br />
+<a href="https://pnpm.io"><img src="https://img.shields.io/badge/pnpm-F69220.svg?logo=pnpm&logoColor=white" alt="pnpm" /></a>
+<a href="https://vitest.dev"><img src="https://img.shields.io/badge/tested_with-Vitest-6E9F18.svg?logo=vitest&logoColor=white" alt="Vitest" /></a>
+<a href="https://swagger.io"><img src="https://img.shields.io/badge/docs-OpenAPI_3.1-85EA2D.svg?logo=swagger&logoColor=black" alt="OpenAPI" /></a>
+
+[Features](#-features) ·
+[Platforms](#-platforms) ·
+[Quick start](#-quick-start) ·
+[Run locally](#-run-locally) ·
+[Build](#-build-and-check) ·
+[API](#-api-reference) ·
+[GitHub Action](#-github-action) ·
+[API docs](#-api-docs) ·
+[Commands](#-command-reference)
+
+</div>
+
+---
+
+## ✨ Features
+
+| | Endpoint | What it does |
+|---|---|---|
+| 📣 | `POST /notify` | Send a **build report** (status, repo, branch, commit, workflow, run link) to every configured platform, or the ones you name in `platforms`. Lexigram990-style message in each platform's markup |
+| ✍️ | `POST /notify/custom` | Send **your own content** as plain text (any platform) or Telegram HTML |
+| 🩺 | `GET /health` | Public health check |
+| 🏠 | `GET /` | Public, answers like `/health` |
+| 📖 | `/docs`, `/docs-json` | Swagger UI and the OpenAPI 3.1 document. Off unless `SWAGGER_ENABLED=true` |
+
+Both notify routes need `Authorization: Bearer <NOTIFY_API_KEY>`. The key is compared in constant time and the check runs before the body is validated. The destinations are fixed by the server, so a caller can only pick among the platforms you configured, never a chat, channel or webhook.
+
+Every response uses one envelope: `{ success, data, message, timestamp }`, or `{ success: false, error: { code, message, details? }, timestamp }`. Clients branch on `error.code`: `UNAUTHORIZED`, `VALIDATION_ERROR`, `TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, `NOTIFICATION_ERROR`, `NOT_CONFIGURED`.
+
+## 🌐 Platforms
+
+A platform is on when its secrets are set; leave the others unset and they are off. Webhook URLs are only accepted when they are https on the platform's own host.
+
+| | Platform | Secrets | Message markup | Limit |
+|---|---|---|---|---|
+| ✈️ | **Telegram** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | HTML (`<b>`, `<a>`) | 4096 |
+| 💬 | **Slack** | `SLACK_WEBHOOK_URL` (`https://hooks.slack.com/services/...`) | mrkdwn (`*bold*`, `<url\|text>`) | 3000 |
+| 🎮 | **Discord** | `DISCORD_WEBHOOK_URL` (`https://discord.com/api/webhooks/...`) | Markdown (`**bold**`, `[text](<url>)`), mentions disabled | 2000 |
+
+- **Telegram**: create a bot with [@BotFather](https://t.me/BotFather) and add it to the chat; the chat id is negative for groups.
+- **Slack**: create an [incoming webhook](https://api.slack.com/messaging/webhooks) for the channel.
+- **Discord**: channel settings → Integrations → Webhooks → copy the webhook URL.
+
+## 🚀 Quick start
+
+```bash
 pnpm install
-cp .env.example .env   # then fill in the Telegram bot token and chat id
+cp .env.example .env     # fill the API key and the platforms you use
 pnpm start:dev
 ```
 
-```txt
-pnpm run deploy
-```
+Open the Swagger UI printed by the dev server at `/docs`.
 
-Bindings are declared in `cloudflare.config.ts`. To generate the `Env` type from it, run:
+> [!NOTE]
+> You need at least one platform from the table above. Generate the API key with `openssl rand -base64 32`.
 
-```txt
-pnpm typecheck
-```
+## 💻 Run locally
 
-The app type is `AppEnv` in `src/app.ts` (`Bindings: Env`, plus the injected `notifications` repository).
+1. **Install dependencies**
 
-Secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTIFY_API_KEY`, `SWAGGER_ENABLED`, `SWAGGER_USER`, `SWAGGER_PASSWORD`) are declared in `cloudflare.config.ts`; local values live in `.env` (gitignored). `NOTIFY_API_KEY` is the bearer key callers (the GitHub Action) send to protected routes; `GET /` and `GET /health` are public.
+   ```bash
+   pnpm install
+   ```
 
-Run the tests with:
+2. **Configure the environment**
 
-```txt
+   ```bash
+   cp .env.example .env
+   ```
+
+   | Variable | Required | Purpose |
+   |---|---|---|
+   | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | for Telegram | The bot token from BotFather and the chat that receives the messages. Never logged or returned |
+   | `SLACK_WEBHOOK_URL` | for Slack | The Slack incoming webhook URL. Never logged or returned |
+   | `DISCORD_WEBHOOK_URL` | for Discord | The Discord webhook URL. Never logged or returned |
+   | `NOTIFY_API_KEY` | yes | The bearer key callers send (32 or more random characters). Without it every protected call answers 401 |
+   | `SWAGGER_ENABLED` | no | `true` turns on `/docs` and `/docs-json`; otherwise they answer 404 |
+   | `SWAGGER_USER`, `SWAGGER_PASSWORD` | with Swagger | Basic auth for the docs on every host except localhost |
+
+   Secrets are declared in `cloudflare.config.ts`; local values live in `.env` (gitignored). With no platform configured, notify calls answer 503 `NOT_CONFIGURED`. In production every secret is a required binding: set a platform you don't use to a placeholder such as `disabled` (see `docs/deployment.md`).
+
+3. **Start the dev server**
+
+   ```bash
+   pnpm start:dev
+   ```
+
+> [!TIP]
+> The docs ask for no login on `localhost`, `127.0.0.1` and `[::1]`. On any other host they need `SWAGGER_USER` and `SWAGGER_PASSWORD`.
+
+## 🧪 Build and check
+
+```bash
+pnpm typecheck   # generates the Env type from cloudflare.config.ts, then runs tsc
+pnpm build
 pnpm test
 ```
 
-## Sending a notification
+The app type is `AppEnv` in `src/app.ts` (`Bindings: Env`, plus the injected `notifications` repository). Tests use in-memory fakes and mocked `fetch`, so they never call the real Telegram, Slack or Discord APIs.
 
-```txt
+## 🔗 API reference
+
+### Build notification: `POST /notify`
+
+```bash
 curl -X POST "$NOTIFY_URL/notify" \
   -H "Authorization: Bearer $NOTIFY_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"status":"success","repo":"acme/app","branch":"main","commit":"0123456789abcdef","workflow":"CI","runUrl":"https://github.com/acme/app/actions/runs/1"}'
 ```
 
-The optional fields `project`, `actor`, `liveUrl`, `failedStage` and `message` add lines to the message, which looks like this in Telegram:
+| Field | Rule |
+|---|---|
+| `status` | `success`, `failure` or `cancelled` |
+| `repo`, `branch`, `workflow` | required, at most 200 characters |
+| `commit` | required, at most 64 characters; the message shows the first 7 |
+| `runUrl` | required https URL |
+| `message`, `project`, `actor`, `liveUrl`, `failedStage` | optional extra lines (`liveUrl` is https) |
+| `platforms` | optional list of `telegram`, `slack`, `discord`; omitted means every configured platform |
+
+The message looks like this (Telegram shows the headline in bold and "View run" as a link; Slack and Discord the same in their own markup):
 
 ```txt
 ✅ 🎉 Build succeeded
@@ -45,11 +149,42 @@ The optional fields `project`, `actor`, `liveUrl`, `failedStage` and `message` a
 🔗 View run
 ```
 
-A failed or cancelled build starts with `❌ 🚨 Build failed` and adds `💥 Job: <failedStage> (<status>)`. The layout follows the Lexigram990 build notifications.
+A failed or cancelled build starts with `❌ 🚨 Build failed` and adds `💥 Job: <failedStage> (<status>)`. The layout follows the Lexigram990 build notifications. Every value is escaped for the platform, so a branch name cannot add a link, a `@channel` or an `@everyone`, and the message is fitted to the platform limit (the note is shortened first) so the run link stays whole.
 
-Answers `{ "success": true, "data": { "sent": true }, "message": "OK", "timestamp": "..." }`. Failures use `{ "success": false, "error": { "code", "message" }, "timestamp": "..." }`: 401 `UNAUTHORIZED`, 422 `VALIDATION_ERROR` (with `error.details`), 502 `TELEGRAM_ERROR` (with a `Retry-After` header when Telegram rate limits).
+### Custom content: `POST /notify/custom`
 
-## GitHub Action
+```bash
+curl -X POST "$NOTIFY_URL/notify/custom" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"<b>Deploy</b> finished in 42s","format":"html"}'
+```
+
+| Field | Rule |
+|---|---|
+| `text` | required, 1 to 4096 characters |
+| `format` | `plain` (default, shown as written on every platform) or `html` (Telegram only) |
+| `platforms` | optional list of `telegram`, `slack`, `discord`; omitted means every configured platform |
+
+> [!WARNING]
+> `format: "html"` is Telegram's HTML subset, sent as given: you own the markup, and malformed HTML is rejected by Telegram. It answers 422 if the request also targets Slack or Discord (use `platforms: ["telegram"]`). Plain text longer than a platform's limit is shortened with "…".
+
+### Responses
+
+Pick platforms in the body, for example `"platforms": ["slack", "discord"]`.
+
+Success (at least one platform sent) answers `{ "success": true, "data": { "sent": true, "results": { "slack": "sent", "discord": "failed" } }, "message": "OK", "timestamp": "..." }`. A platform that fails never blocks the others, so check `results` if you need every one.
+
+| Status | `error.code` | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Missing or wrong bearer key |
+| 422 | `VALIDATION_ERROR` | Invalid body; `error.details` lists each field |
+| 422 | `VALIDATION_ERROR` | also when `platforms` names one that is not configured, or `html` is sent to Slack or Discord |
+| 502 | `TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR` | The only targeted platform failed; a `Retry-After` header is set when it rate limits |
+| 502 | `NOTIFICATION_ERROR` | Several platforms were targeted and all failed; `error.platforms` lists `{ platform, code }` for each |
+| 503 | `NOT_CONFIGURED` | No platform is configured on the server |
+
+## ✅ GitHub Action
 
 Call the reusable workflow after your build job (see `docs/architecture.md` for details):
 
@@ -63,6 +198,7 @@ notify:
     project: My App                # optional, defaults to the repository name
     failed_stage: Build and test   # optional, shown on failures
     live_url: https://app.example.com   # optional, shown on success
+    platforms: telegram,slack      # optional, defaults to every configured platform
   secrets:
     NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
     NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
@@ -70,6 +206,34 @@ notify:
 
 Set `NOTIFY_URL` (the deployed Worker) and `NOTIFY_API_KEY` as repository secrets. A failed notification never fails the build.
 
-## API docs
+## 📖 API docs
 
-Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth (`SWAGGER_USER` / `SWAGGER_PASSWORD`) on every host except `localhost`, `127.0.0.1` and `[::1]`, where no login is asked. `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.
+Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth on every host except localhost. `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.
+
+## 🧰 Command reference
+
+| Command | What it does |
+|---|---|
+| `pnpm start:dev` | Run the Worker locally with `cf dev` |
+| `pnpm typecheck` | Generate the `Env` type, then type-check |
+| `pnpm build` | Build with `cf build` |
+| `pnpm test` | Run the Vitest suite |
+| `pnpm run deploy` | Deploy with `cf deploy` |
+
+## 🏗️ Project structure
+
+```txt
+src/
+  app.ts            createApp, AppEnv, routes and middleware
+  routes/           health, notify, custom-notify (OpenAPI routes)
+  services/         build message per platform, custom content, target selection and delivery
+  repositories/     NotificationRepository + Telegram, Slack and Discord implementations
+  schemas/          Zod request schemas
+  lib/              telegram.ts, slack.ts, discord.ts platform clients
+  common/           http envelope, errors, client, docs, auth, notify registry, test fakes
+docs/               architecture, coding standards, deployment, AI rules
+openspec/           specs and changes
+test/               Vitest suites
+```
+
+See `docs/` for the architecture and rules.
