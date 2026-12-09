@@ -2,11 +2,14 @@
   "name": "base-hono-buzz",
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@12.16.1",
   "scripts": {
     "start:dev": "cf dev",
     "build": "cf build",
     "deploy": "cf deploy",
     "typecheck": "cf workers types && tsc",
+    "release": "bash scripts/release.sh",
+    "manage": "bash scripts/manage.sh",
     "generate:key": "node scripts/generate-api-key.mjs",
     "test": "vitest run"
   },

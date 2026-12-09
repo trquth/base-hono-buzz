@@ -229,6 +229,54 @@ notify:
 
 Set `NOTIFY_URL` (the deployed Worker) and `NOTIFY_API_KEY` as repository secrets. A failed notification never fails the build.
 
+## 🚢 CI and automatic deploys
+
+Pushing a version tag on `main` deploys the Worker. `.github/workflows/deploy.yml` runs three jobs:
+
+1. **Typecheck, test and build** (`verify`): checks the tagged commit is on `main`, installs with the frozen lockfile, runs `pnpm typecheck`, `pnpm test` and `pnpm build`, and keeps the build.
+2. **Deploy to Cloudflare** (`deploy`, environment `production`): checks the Cloudflare secrets are set (and names any that are missing), dry-runs the build and deploys it with `cf deploy --prebuilt`.
+3. **Report the result** (`notify`): posts the outcome through `notify.yml` (skipped quietly if `NOTIFY_URL` and `NOTIFY_API_KEY` are not set).
+
+Only tags like `v1.2.3` deploy (`vtest`, `v1.2` and `v1.2.3-rc` do not). Deploys never overlap. A manual run (Actions → Deploy to Cloudflare → Run workflow) deploys the current `main`.
+
+### Release with one command
+
+```bash
+pnpm release            # patch, or the version in package.json when it is ahead of the last tag
+pnpm release minor      # or: patch | major | 1.2.0 | current
+pnpm release --dry-run  # run the checks and show what would happen, change nothing
+```
+
+`pnpm release` checks you are on an up-to-date `main` with a clean tree, runs install, typecheck, test and build, asks `Release vX.Y.Z? [y/N]`, commits `chore(release): vX.Y.Z`, tags it and pushes `main` and the tag together. Pushing the tag starts the deploy. Options: `--no-bump` (tag HEAD, no release commit), `--skip-checks`, `--yes` (no prompt; needs no terminal).
+
+### One-time setup
+
+| Where | Name | Value |
+|---|---|---|
+| Repository secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Edit Cloudflare Workers**, scoped to your account |
+| Repository secret | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id |
+| Repository secret (optional) | `NOTIFY_URL`, `NOTIFY_API_KEY` | The deployed Worker's URL and its `NOTIFY_API_KEY`, to get the result in your chats |
+| Repository variable (optional) | `WORKER_URL` | The deployed URL; linked from the `production` deployment |
+| Worker secrets, set once by hand | `NOTIFY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `SWAGGER_*` | `pnpm exec cf workers secrets update <name>`; the workflow never reads or changes them. Set them before the first deploy |
+
+Details in `docs/deployment.md`.
+
+## 🧭 Script manager
+
+`pnpm manage` opens a numbered menu of the everyday commands; `pnpm manage <action>` runs one directly (`pnpm manage help` lists them). It only calls the existing scripts, so their own checks and confirmations still apply.
+
+| Action | What it does |
+|---|---|
+| `dev` | Start the dev server (`pnpm start:dev`; it prints its URL, the port can vary) |
+| `docs` | Open Swagger UI for a base URL |
+| `health` | `GET /health` on a base URL (local or deployed) |
+| `env` | Show which environment variables are set (values are never shown) |
+| `key` | Print a new `NOTIFY_API_KEY` |
+| `check` | Type check, test and build (what CI and releases run) |
+| `typecheck`, `test`, `build`, `install` | One of those steps |
+| `release-dry` | Rehearse a release (changes nothing) |
+| `release` | Release and deploy to production (asks before it pushes) |
+
 ## 📖 API docs
 
 Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answer 404 unless `SWAGGER_ENABLED=true`, and then require Basic auth on every host except localhost. `.env.example` turns them on for local use; keep `SWAGGER_ENABLED=false` in production unless you need them.
@@ -242,7 +290,9 @@ Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answ
 | `pnpm build` | Build with `cf build` |
 | `pnpm test` | Run the Vitest suite |
 | `pnpm generate:key` | Print a new random `NOTIFY_API_KEY` (nothing is written; paste it into `.env`, the Worker secret and the GitHub secret) |
-| `pnpm run deploy` | Deploy with `cf deploy` |
+| `pnpm release [patch\|minor\|major\|x.y.z] [--dry-run]` | Check, bump, tag and push a release; the tag deploys the Worker |
+| `pnpm manage [action]` | Interactive menu of the everyday commands |
+| `pnpm run deploy` | Deploy from your machine with `cf deploy` (releases normally go through the tag workflow) |
 
 ## 🏗️ Project structure
 
@@ -255,6 +305,7 @@ src/
   schemas/          Zod request schemas
   lib/              telegram.ts, slack.ts, discord.ts platform clients
   common/           http envelope, errors, client, docs, auth, notify registry, test fakes
+scripts/            release.sh, manage.sh, generate-api-key.mjs, lib/ui.sh
 docs/               architecture, coding standards, deployment, AI rules
 openspec/           specs and changes
 test/               Vitest suites

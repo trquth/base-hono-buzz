@@ -25,6 +25,8 @@ This project uses **pnpm**; `AGENTS.md` writes commands for npm, so translate th
 - `pnpm start:dev`: `cf dev`, humans only
 - `pnpm test`: Vitest (`vitest run`); a single file: `pnpm test test/lib/telegram.spec.ts`; a single test: add `-t "<name>"`
 - `pnpm generate:key`: print a new random `NOTIFY_API_KEY` (writes nothing)
+- `pnpm release [patch|minor|major|x.y.z] [--dry-run]`: bumps, commits, tags and pushes main and the tag, which deploys (`scripts/release.sh`). Never run it without `--dry-run` unless the user asked: it pushes to origin
+- `pnpm manage [action]`: interactive menu over the commands above (`scripts/manage.sh`)
 - No linter is configured yet.
 
 ## Rules

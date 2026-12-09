@@ -1,0 +1,89 @@
+# Spec Delta
+
+## Purpose
+
+Releases the Worker to Cloudflare from GitHub Actions only after it passes its checks, without managing the Worker's own secrets.
+
+## ADDED Requirements
+
+### Requirement: Deploy on a version tag or by hand
+The system SHALL run the deploy workflow only when a tag matching `v<number>.<number>.<number>` is pushed or when it is started manually, and SHALL deploy a manual run only from the main branch.
+
+#### Scenario: Version tag
+- **WHEN** the tag `v1.2.3` is pushed
+- **THEN** the deploy workflow runs
+
+#### Scenario: Other tags
+- **WHEN** the tag `vtest`, `v1.2` or `v1.2.3-rc` is pushed
+- **THEN** the deploy workflow does not run
+
+#### Scenario: Manual run off main
+- **WHEN** the workflow is started manually on a branch other than main
+- **THEN** the deploy job is skipped
+
+### Requirement: Only commits on main are deployed
+The system SHALL fail a tag run before installing anything when the tagged commit is not an ancestor of `origin/main`.
+
+#### Scenario: Tag on a feature branch
+- **WHEN** a version tag points at a commit that is not on main
+- **THEN** the run fails with an error naming the tag
+- **AND** nothing is deployed
+
+### Requirement: Checks gate the deploy
+The system SHALL run a verify job that installs with a frozen lockfile, type checks, tests and builds in that order, and SHALL start the deploy job only after the verify job succeeded. The deploy job SHALL dry-run and then deploy the build produced by the verify job with `cf deploy --prebuilt`.
+
+#### Scenario: A test fails
+- **WHEN** `pnpm test` fails in the verify job
+- **THEN** the build step and the deploy job do not run
+
+#### Scenario: All checks pass
+- **WHEN** the verify job succeeds
+- **THEN** the deploy job deploys the build that the verify job produced
+
+### Requirement: Missing Cloudflare secrets are reported clearly
+The system SHALL fail the deploy job before deploying, with an error naming each missing secret, when `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is not set.
+
+#### Scenario: A secret is missing
+- **WHEN** `CLOUDFLARE_ACCOUNT_ID` is not set in the repository
+- **THEN** the deploy job fails with an error that names `CLOUDFLARE_ACCOUNT_ID`
+- **AND** nothing is deployed
+
+### Requirement: Deploys are recorded in the production environment
+The system SHALL run the deploy job in the GitHub environment `production`, linked to the `WORKER_URL` variable.
+
+#### Scenario: A deploy runs
+- **WHEN** the deploy job runs
+- **THEN** the run appears under the repository's deployments for `production`
+
+### Requirement: Credentials stay in two steps
+The system SHALL read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from repository secrets into the environment of the secrets check and the deploy step only, SHALL NOT write a secret into a command line, SHALL give no secret to any third-party action, and SHALL grant the workflow read-only repository permissions.
+
+#### Scenario: Other steps
+- **WHEN** the install, check, build or any action step runs
+- **THEN** it has no Cloudflare credential in its environment
+
+### Requirement: The Worker's secrets are not managed here
+The system SHALL NOT read, set or log the Worker's own secrets (bot token, chat id, API key, webhook URLs, Swagger credentials) in the deploy workflow.
+
+#### Scenario: Deploy
+- **WHEN** the workflow deploys
+- **THEN** the Worker's existing secrets are left unchanged
+
+### Requirement: One deploy at a time
+The system SHALL queue deploys in one concurrency group and SHALL NOT cancel a deploy that is running.
+
+#### Scenario: Two tags in a row
+- **WHEN** a second version tag is pushed during a deploy
+- **THEN** it waits for the first to finish
+
+### Requirement: Report the result without failing the deploy
+The system SHALL report the deploy result through `notify.yml` after the deploy, whatever its result, and SHALL NOT fail the run when the notification fails or its secrets are not set.
+
+#### Scenario: Failed deploy
+- **WHEN** the deploy job fails
+- **THEN** the notify job still runs with status failure and the failed stage "Deploy to Cloudflare"
+
+#### Scenario: Failed checks
+- **WHEN** the verify job fails
+- **THEN** the deploy job is skipped
+- **AND** the notify job runs with status failure and the failed stage "Typecheck, test and build"
