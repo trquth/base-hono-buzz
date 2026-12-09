@@ -72,7 +72,7 @@ pnpm start:dev
 Open the Swagger UI printed by the dev server at `/docs`.
 
 > [!NOTE]
-> You need at least one platform from the table above. Generate the API key with `openssl rand -base64 32`.
+> You need at least one platform from the table above. Generate the API key with `pnpm generate:key`.
 
 ## 💻 Run locally
 
@@ -241,6 +241,7 @@ Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answ
 | `pnpm typecheck` | Generate the `Env` type, then type-check |
 | `pnpm build` | Build with `cf build` |
 | `pnpm test` | Run the Vitest suite |
+| `pnpm generate:key` | Print a new random `NOTIFY_API_KEY` (nothing is written; paste it into `.env`, the Worker secret and the GitHub secret) |
 | `pnpm run deploy` | Deploy with `cf deploy` |
 
 ## 🏗️ Project structure

@@ -24,6 +24,7 @@ This project uses **pnpm**; `AGENTS.md` writes commands for npm, so translate th
 - `pnpm run deploy`: `cf deploy` (plain `pnpm deploy` is a different built-in pnpm command)
 - `pnpm start:dev`: `cf dev`, humans only
 - `pnpm test`: Vitest (`vitest run`); a single file: `pnpm test test/lib/telegram.spec.ts`; a single test: add `-t "<name>"`
+- `pnpm generate:key`: print a new random `NOTIFY_API_KEY` (writes nothing)
 - No linter is configured yet.
 
 ## Rules
