@@ -58,7 +58,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 
 ## Auth
 
-- Protected routes (`/notify`) require `Authorization: Bearer <NOTIFY_API_KEY>` (`src/common/auth/auth.middleware.ts`). `GET /` and `GET /health` are public. Protected paths are listed explicitly in `src/app.ts` (`app.use('/notify/*', authMiddleware)`) so unknown paths still answer 404.
+- Protected routes (`/notify/*`, including `/notify/<platform>/*`) require `Authorization: Bearer <NOTIFY_API_KEY>` (`src/common/auth/auth.middleware.ts`): one key for every platform. `GET /` and `GET /health` are public. Protected paths are listed explicitly in `src/app.ts` (`app.use('/notify/*', authMiddleware)`) so unknown paths still answer 404.
 - The key is compared in constant time (both sides SHA-256 hashed). A missing header, wrong scheme, wrong key or an unset server key all give the same 401 `UNAUTHORIZED` "Invalid or missing API key."; an unset or empty `NOTIFY_API_KEY` fails closed. Authentication runs before validation and sending.
 - The Telegram bot token and chat id and the Slack and Discord webhook URLs are server-side bindings. A caller can never choose a bot, chat, channel or webhook (the body only picks among configured platforms), and no such value ever appears in a response, log or error. A webhook URL is used only if it is https on the platform's own host.
 
@@ -69,6 +69,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 | GET `/` | public | same response as `/health` |
 | GET `/health` | public | `{ status: "ok", version }` (the `package.json` version) |
 | POST `/notify` | bearer | build report (template, body below) → sends one message per target platform, answers `{ sent: true, results }` |
+| POST `/notify/<platform>/build`, `/notify/<platform>/custom` | bearer | `<platform>` is `telegram`, `slack` or `discord`: the same build report (no `platforms`) or custom content (`{ text }`; `format` only on Telegram) sent to that platform only, answers `{ sent: true, platform }`; 503 `NOT_CONFIGURED` if it is not configured. `src/routes/platform.route.ts` |
 | POST `/notify/custom` | bearer | custom content `{ text, format?, platforms? }` (body below) → sends one message per target platform, answers `{ sent: true, results }` |
 
 ### POST /notify body

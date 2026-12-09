@@ -16,7 +16,15 @@ async function document() {
 describe('OpenAPI document', () => {
   it('describes every route', async () => {
     const doc = await document()
-    expect(Object.keys(doc.paths).sort()).toEqual(['/', '/health', '/notify', '/notify/custom'])
+    expect(Object.keys(doc.paths).sort()).toEqual(
+      [
+        '/',
+        '/health',
+        '/notify',
+        '/notify/custom',
+        ...['telegram', 'slack', 'discord'].flatMap((p) => [`/notify/${p}/build`, `/notify/${p}/custom`])
+      ].sort()
+    )
     expect(doc.paths['/health'].get).toBeDefined()
     expect(doc.paths['/notify'].post).toBeDefined()
   })
@@ -27,6 +35,23 @@ describe('OpenAPI document', () => {
     expect(post.security).toEqual([{ Bearer: [] }])
     expect(Object.keys(post.responses).sort()).toEqual(['200', '401', '422', '502'])
     expect(post.requestBody.content['application/json'].schema.properties.format.enum).toEqual(['plain', 'html'])
+  })
+
+  it.each([
+    ['telegram', 'Telegram', true],
+    ['slack', 'Slack', false],
+    ['discord', 'Discord', false]
+  ])('documents the %s endpoints with their own tag, Bearer security and the 503', async (p, tag, hasFormat) => {
+    const paths = (await document()).paths
+    for (const kind of ['build', 'custom']) {
+      const post = paths[`/notify/${p}/${kind}`].post
+      expect(post.tags).toEqual([tag])
+      expect(post.security).toEqual([{ Bearer: [] }])
+      expect(Object.keys(post.responses).sort()).toEqual(['200', '401', '422', '502', '503'])
+      const props = post.requestBody.content['application/json'].schema.properties
+      expect(props.platforms).toBeUndefined()
+      if (kind === 'custom') expect('format' in props).toBe(hasFormat)
+    }
   })
 
   it('generates the POST /notify body from the validation schema', async () => {

@@ -23,6 +23,13 @@ export function selectTargets(notifiers: NotificationRepository[], platforms?: P
   return notifiers.filter((n) => wanted.includes(n.platform))
 }
 
+/** The repository of one platform, for an endpoint that names it in the path. 503 when it is not configured. */
+export function selectPlatform(notifiers: NotificationRepository[], platform: Platform): NotificationRepository {
+  const target = notifiers.find((n) => n.platform === platform)
+  if (!target) throw err(503, ErrorCode.NOT_CONFIGURED, `Platform ${platform} is not configured.`)
+  return target
+}
+
 /**
  * Sends to every target; one failing platform never blocks the others. Returns each platform's result when at least
  * one sent. When all failed: a single target rethrows its own error (so Telegram keeps TELEGRAM_ERROR and

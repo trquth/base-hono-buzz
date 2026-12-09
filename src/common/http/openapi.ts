@@ -40,6 +40,11 @@ export const deliveryResponse = errorResponse(
   'No platform could deliver the message (`TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, or `NOTIFICATION_ERROR` with `error.platforms` when several failed).'
 )
 
+/** `data` of a successful call on a platform endpoint. */
+export const platformSentSchema = z.object({ sent: z.literal(true), platform: z.enum(PLATFORMS) })
+
+export const notConfiguredResponse = errorResponse('The platform is not configured on the server (`NOT_CONFIGURED`).')
+
 /** `data` of a successful notify call: `results` says, per platform, whether the message was sent. */
 export const sentSchema = z.object({
   sent: z.literal(true),

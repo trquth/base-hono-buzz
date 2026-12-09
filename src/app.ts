@@ -4,6 +4,8 @@ import { configureApp } from './common/http/configure-app.ts'
 import { mountDocs } from './common/http/docs.ts'
 import { validationHook } from './common/http/validation.ts'
 import { healthRoute } from './routes/health.route.ts'
+import { PLATFORMS } from './common/notify/platform.ts'
+import { createPlatformRoutes } from './routes/platform.route.ts'
 import { customNotifyRoute } from './routes/custom-notify.route.ts'
 import { notifyRoute } from './routes/notify.route.ts'
 import { NotificationRepository } from './repositories/notification.repository.ts'
@@ -34,6 +36,9 @@ export function createApp(deps: AppDeps = {}): OpenAPIHono<AppEnv> {
   app.use('/notify/*', authMiddleware)
   app.route('/notify', notifyRoute)
   app.route('/notify/custom', customNotifyRoute)
+  for (const platform of PLATFORMS) {
+    app.route(`/notify/${platform}`, createPlatformRoutes(platform))
+  }
 
   mountDocs(app)
 

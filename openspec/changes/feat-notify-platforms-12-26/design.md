@@ -22,6 +22,8 @@
 - **Limits**: the message is fitted to the platform (note first, then free-text fields) so the run link survives escaping.
 - **`httpRequest` option `lenient`**: webhooks answer an empty body (Discord) or `ok` (Slack), so a non-JSON body gives `data` undefined and the status decides.
 
+- **Per-platform endpoints** `/notify/<platform>/build` and `/custom` live in feat-platform-routes-12-26 and reuse `selectPlatform`/`deliver` from this change.
+
 ## Risks / Trade-offs
 
 - [A secret webhook URL leaks through an error] → clients map every failure to a fixed message; `HttpClientError` keeps no URL; tests assert absence.

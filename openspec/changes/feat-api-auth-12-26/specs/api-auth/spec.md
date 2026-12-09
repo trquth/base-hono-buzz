@@ -50,3 +50,10 @@ The system SHALL answer 401 `UNAUTHORIZED` to every protected request when `NOTI
 #### Scenario: Key not configured
 - **WHEN** `NOTIFY_API_KEY` is empty and a client sends `Authorization: Bearer `
 - **THEN** the response status is 401
+
+### Requirement: One key covers every notify endpoint
+The system SHALL accept the same `NOTIFY_API_KEY` on every notify endpoint (`/notify`, `/notify/custom` and `/notify/<platform>/build` and `/custom`), and SHALL NOT have separate keys per platform.
+
+#### Scenario: Same key on different endpoints
+- **WHEN** a client sends the key to POST `/notify` and to POST `/notify/slack/build`
+- **THEN** both requests are passed to their routes

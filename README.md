@@ -38,6 +38,7 @@ A small Hono API on Cloudflare Workers that sends build results to the chat plat
 |---|---|---|
 | 📣 | `POST /notify` | Send a **build report** (status, repo, branch, commit, workflow, run link) to every configured platform, or the ones you name in `platforms`. Lexigram990-style message in each platform's markup |
 | ✍️ | `POST /notify/custom` | Send **your own content** as plain text (any platform) or Telegram HTML |
+| 🎯 | `POST /notify/{telegram,slack,discord}/build` and `/custom` | The same two APIs for **one platform only** |
 | 🩺 | `GET /health` | Public health check |
 | 🏠 | `GET /` | Public, answers like `/health` |
 | 📖 | `/docs`, `/docs-json` | Swagger UI and the OpenAPI 3.1 document. Off unless `SWAGGER_ENABLED=true` |
@@ -92,7 +93,7 @@ Open the Swagger UI printed by the dev server at `/docs`.
    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | for Telegram | The bot token from BotFather and the chat that receives the messages. Never logged or returned |
    | `SLACK_WEBHOOK_URL` | for Slack | The Slack incoming webhook URL. Never logged or returned |
    | `DISCORD_WEBHOOK_URL` | for Discord | The Discord webhook URL. Never logged or returned |
-   | `NOTIFY_API_KEY` | yes | The bearer key callers send (32 or more random characters). Without it every protected call answers 401 |
+   | `NOTIFY_API_KEY` | yes | The bearer key callers send (32 or more random characters): one key for every endpoint and platform. Without it every protected call answers 401 |
    | `SWAGGER_ENABLED` | no | `true` turns on `/docs` and `/docs-json`; otherwise they answer 404 |
    | `SWAGGER_USER`, `SWAGGER_PASSWORD` | with Swagger | Basic auth for the docs on every host except localhost |
 
@@ -169,6 +170,28 @@ curl -X POST "$NOTIFY_URL/notify/custom" \
 > [!WARNING]
 > `format: "html"` is Telegram's HTML subset, sent as given: you own the markup, and malformed HTML is rejected by Telegram. It answers 422 if the request also targets Slack or Discord (use `platforms: ["telegram"]`). Plain text longer than a platform's limit is shortened with "…".
 
+### One platform: `POST /notify/<platform>/build` and `/custom`
+
+`<platform>` is `telegram`, `slack` or `discord`. The bodies are the same as above without `platforms` (and without `format` on Slack and Discord, which only send plain text). The message goes to that platform only.
+
+```bash
+curl -X POST "$NOTIFY_URL/notify/slack/build" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"success","repo":"acme/app","branch":"main","commit":"0123456789abcdef","workflow":"CI","runUrl":"https://github.com/acme/app/actions/runs/1"}'
+
+curl -X POST "$NOTIFY_URL/notify/discord/custom" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Deploy finished in 42s"}'
+```
+
+Success answers `data: { "sent": true, "platform": "slack" }`. A platform that is not configured answers 503 `NOT_CONFIGURED`, and a failed delivery answers that platform's own error (`SLACK_ERROR`, ...) with `Retry-After` when it rate limits.
+
+### API key
+
+Every notify endpoint, for every platform, takes the same header: `Authorization: Bearer $NOTIFY_API_KEY`. An unset or empty server key refuses everything.
+
 ### Responses
 
 Pick platforms in the body, for example `"platforms": ["slack", "discord"]`.
@@ -225,7 +248,7 @@ Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answ
 ```txt
 src/
   app.ts            createApp, AppEnv, routes and middleware
-  routes/           health, notify, custom-notify (OpenAPI routes)
+  routes/           health, notify, custom-notify, platform (per-platform endpoints)
   services/         build message per platform, custom content, target selection and delivery
   repositories/     NotificationRepository + Telegram, Slack and Discord implementations
   schemas/          Zod request schemas
