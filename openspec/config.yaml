@@ -1,0 +1,11 @@
+schema: spec-driven
+
+context: |
+  Telegram Notifier (Hono on Cloudflare Workers, pnpm). It wraps the Telegram Bot API so a GitHub Action can
+  notify a chat when a build completes. A change is named `<type>-<capability>-<MM-YY>`
+  (type: feat, fix, refactor, perf, docs, test, chore; date = month and year it was opened), for example
+  `feat-notify-route-12-26`. Its spec is `specs/<capability>/spec.md`, where the capability is a stable
+  kebab-case noun phrase with no type and no date (`notify-route`, `telegram-client`). A change that only
+  modifies an archived capability uses MODIFIED requirements that restate the whole requirement and keep its
+  scenario names. Scenarios name the HTTP method and path, the status and the ErrorCode, and quote
+  user-visible messages exactly. Write artifacts in English. Full rules: docs/openspec.md.

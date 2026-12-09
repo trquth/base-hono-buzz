@@ -11,6 +11,7 @@ A Hono app on Cloudflare Workers that wraps the Telegram Bot API so a GitHub Act
 @docs/coding-standards.md
 @docs/ai-instructions.md
 @docs/deployment.md
+@docs/openspec.md
 @AGENTS.md
 
 ## Commands
@@ -22,7 +23,8 @@ This project uses **pnpm**; `AGENTS.md` writes commands for npm, so translate th
 - `pnpm build`: `cf build`
 - `pnpm run deploy`: `cf deploy` (plain `pnpm deploy` is a different built-in pnpm command)
 - `pnpm dev`: humans only
-- No test runner or linter is configured yet.
+- `pnpm test`: Vitest (`vitest run`); a single file: `pnpm test test/lib/telegram.spec.ts`; a single test: add `-t "<name>"`
+- No linter is configured yet.
 
 ## Rules
 

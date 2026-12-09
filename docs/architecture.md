@@ -5,19 +5,27 @@ A Hono app on Cloudflare Workers that wraps the Telegram Bot API. A GitHub Actio
 ## Layers
 
 ```
-routes → services → lib (Telegram client)
-   ↘ middleware (auth, errors)
+routes → services → repositories (abstract NotificationRepository)
+   ↘ common/ (http, auth)   ├─ TelegramNotificationRepository → lib/telegram.ts (Bot API)
+                            └─ InMemoryNotificationRepository (common/testing/fakes.ts, tests)
 ```
+
+This is the repository-service pattern: routes are thin, **services hold the rules and depend only on the abstract repository**, and the repository hides the channel. There is no database, so the repository is the notification channel.
 
 The layout is **by layer, not by feature**. Do not create per-feature folders.
 
 | Folder | Holds | Rules |
 |---|---|---|
-| `src/index.ts` | the Hono app (default export) | Only mounts middleware and routes. `cloudflare.config.ts` loads it as the Worker entrypoint. |
-| `src/routes/` | `x.route.ts` | One `new Hono<{ Bindings: Env }>()` per file. Thin: validate input, call one service function, return its result. |
-| `src/services/` | `x.service.ts` | Business rules (message formatting, status emoji, escaping). They take `env` and the input as arguments and never read `c`. |
-| `src/lib/` | `telegram.ts` and other clients | The Telegram Bot API wrapper: one function per API method (`sendMessage`...), built on `fetch`. No Hono imports. |
-| `src/middleware/` | `x.middleware.ts` | Auth, error handling. |
+| `src/index.ts` | the Worker entrypoint | `export default createApp()`. `cloudflare.config.ts` loads it. |
+| `src/app.ts` | `createApp(deps?)` | Builds the Hono app: injects `c.var.notifications` per request (the Telegram repository from `c.env`, or `deps.notifications` in tests), mounts middleware and routes. |
+| `src/routes/` | `x.route.ts` | One `new Hono<AppEnv>()` per file (`AppEnv` from `src/app.ts`). Thin: validate input, call one service function, return its result. |
+| `src/repositories/` | `x.repository.ts` | One abstract class per port (the type and the injection token) plus its implementation, e.g. `NotificationRepository` and `TelegramNotificationRepository`. No business rules; they throw `AppError` for delivery failures. |
+| `src/services/` | `x.service.ts` | Business rules (message formatting, status icon). They take the abstract repository and the input as arguments, and never read `c`, `env` or `lib/telegram.ts`. |
+| `src/lib/` | `telegram.ts` | The Telegram Bot API wrapper (an external client): one function per API method, built on `fetch`, no Hono imports. Used by repositories, not by services. `sendMessage({ botToken, chatId }, text)` takes plain text, truncates it to 4096 characters (ending with "…"), HTML-escapes it and sends it with `parse_mode: 'HTML'`; any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. |
+| `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
+| `src/common/auth/` | `auth.middleware.ts` | The bearer-key middleware. |
+| `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`). |
+| `src/common/version.ts` | | `VERSION` from `package.json`. |
 | `src/schemas/` | `x.schema.ts` | Request schemas (Zod via `@hono/zod-validator`). |
 | `test/` | `*.spec.ts` | See [coding-standards.md](coding-standards.md). |
 
@@ -25,23 +33,61 @@ Use the generated `Env` type (`pnpm typecheck` regenerates it from `cloudflare.c
 
 ## HTTP contract
 
-- **Success**: `{ success: true, data }`.
-- **Failure**: `{ success: false, error: { code, message } }` with a stable `ErrorCode` (`src/lib/error-code.ts`); callers branch on `code`, never on the message. Validation failures are 422 `VALIDATION_ERROR`; a Telegram API failure is 502 `TELEGRAM_ERROR`. Unexpected errors answer 500 "Something went wrong." and are the only ones logged with a stack.
-- One `app.onError` handler in `src/index.ts` produces every failure body.
+The shared code is in `src/common/http/` (the Passmoji API layout); import it, never rebuild a response or error by hand.
+
+- **Success**: `{ success: true, data, message, timestamp }` through `ok(c, data)` (`envelope.ts`). `message` is the data's own string `message` when it has one, otherwise "OK"; `timestamp` is ISO 8601.
+- **Failure**: `{ success: false, error: { code, message, details?, ...extra }, timestamp }` with a stable `ErrorCode`; callers branch on `code`, never on the message. The codes and `err(status, code, message, extra?)` live in `error-code.ts` (`err` returns an `AppError`, an `HTTPException` subclass carrying `code` and `extra`). When `extra.retryAfterSeconds` is a number the response also sets the `Retry-After` header.
+- **Validation** (`validation.ts`, used as the `zValidator` hook): 422 `VALIDATION_ERROR` with `error.details: [{ field, issue }]` for every invalid field; `error.message` is the first issue. A body that is not JSON is also 422.
+- **Codes for HTTP errors raised without one** (`error-handler.ts`): 401 `UNAUTHORIZED`, 403 `FORBIDDEN`, 404 `NOT_FOUND` ("Not found."), other 4xx `UNPROCESSABLE`, 5xx `INTERNAL_ERROR` ("Something went wrong."). A Telegram failure is 502 `TELEGRAM_ERROR`.
+- **Unexpected errors** (not HTTP errors) answer 500 `INTERNAL_ERROR` with "Something went wrong." and are the only errors logged, with their stack.
+- `configureApp` (`configure-app.ts`, called by `createApp`) registers the 404 and error handlers. There is no CORS or docs gate: the Worker is called server to server.
 
 ## Auth
 
-- Every route except `GET /` and `GET /health` requires `Authorization: Bearer <NOTIFY_API_KEY>`, compared in constant time.
+- Protected routes (`/notify`) require `Authorization: Bearer <NOTIFY_API_KEY>` (`src/common/auth/auth.middleware.ts`). `GET /` and `GET /health` are public. Protected paths are listed explicitly in `src/app.ts` (`app.use('/notify/*', authMiddleware)`) so unknown paths still answer 404.
+- The key is compared in constant time (both sides SHA-256 hashed). A missing header, wrong scheme, wrong key or an unset server key all give the same 401 `UNAUTHORIZED` "Invalid or missing API key."; an unset or empty `NOTIFY_API_KEY` fails closed. Authentication runs before validation and sending.
 - The Telegram bot token and chat id are server-side bindings. A caller can never choose the bot or chat, and neither value ever appears in a response, log or error.
 
 ## Routes (planned)
 
 | Method and path | Auth | Notes |
 |---|---|---|
-| GET `/` | public | liveness text |
-| GET `/health` | public | `{ status, version }` |
-| POST `/notify` | bearer | `{ status, repo, branch, commit, workflow, runUrl, message? }` → sends one Telegram message |
+| GET `/` | public | same response as `/health` |
+| GET `/health` | public | `{ status: "ok", version }` (the `package.json` version) |
+| POST `/notify` | bearer | `{ status, repo, branch, commit, workflow, runUrl, message? }` → sends one Telegram message, answers `{ sent: true }` |
+
+### POST /notify body
+
+| Field | Rule |
+|---|---|
+| `status` | `success`, `failure` or `cancelled` |
+| `repo`, `branch`, `workflow` | non-empty, at most 200 characters |
+| `commit` | non-empty, at most 64 characters; the message shows the first 7 |
+| `runUrl` | https URL, at most 500 characters |
+| `message` | optional note, at most 1000 characters |
+
+Unknown keys (such as a chat id) are ignored. The text sent is plain: `✅ Build succeeded` / `❌ Build failed` / `⚠️ Build cancelled`, then `Repo`, `Branch`, `Commit`, `Workflow`, optional `Note` and `Run` lines (`src/services/notify.service.ts`).
 
 ## GitHub Action caller
 
-`.github/workflows/` holds the workflow that calls `POST /notify` after the build job, with `if: always()` so failures notify too. It reads `NOTIFY_URL` and `NOTIFY_API_KEY` from GitHub repository secrets and fills the payload from the `github` context (`repository`, `ref_name`, `sha`, `workflow`, run URL) and `job.status`. A notify failure must not fail the build (`continue-on-error: true`).
+`.github/workflows/notify.yml` is a **reusable workflow** (`on: workflow_call`) that posts to `POST /notify`. Inputs: `status` (required; `success`, `failure`, `cancelled`; `skipped` is reported as `cancelled`) and `message` (optional). Secrets: `NOTIFY_URL` (base URL of the deployed Worker) and `NOTIFY_API_KEY`. It reads repository, branch, commit, workflow name and run URL from the `github` context, builds the JSON with `jq` (so quotes and newlines in values are safe), passes the key to curl on stdin, and always exits 0 (`continue-on-error: true`, `permissions: {}`): a failed notification never fails the build. The shell step lives inline in the workflow because a reusable workflow called from another repository cannot read this repository's files; `test/workflow/notify.spec.ts` extracts and runs it against a stub server.
+
+Caller (in the repository whose build you want to report):
+
+```yaml
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm install && pnpm build
+  notify:
+    needs: build
+    if: always()
+    uses: <owner>/base-hono-telegram-notifier/.github/workflows/notify.yml@main
+    with:
+      status: ${{ needs.build.result }}
+    secrets:
+      NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+      NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
+```

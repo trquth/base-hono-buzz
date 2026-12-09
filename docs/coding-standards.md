@@ -6,10 +6,19 @@
 |---|---|---|
 | Route | `src/routes/x.route.ts` | `xRoute` (a `Hono` instance) |
 | Service | `src/services/x.service.ts` | named functions, no classes |
-| Client | `src/lib/x.ts` | named functions |
-| Middleware | `src/middleware/x.middleware.ts` | `xMiddleware` |
+| Repository | `src/repositories/x.repository.ts` | `XRepository` (abstract) + `TelegramXRepository` in `telegram-x.repository.ts` |
+| Fake | `src/common/testing/fakes.ts` | `InMemoryXRepository` |
+| Client | `src/lib/x.ts` | named functions (external API clients only) |
+| Shared HTTP code | `src/common/http/x.ts` | `ok`, `err`, `ErrorCode`, `validationHook`: import these, never rebuild a response or error by hand |
+| Middleware | `src/common/auth/x.middleware.ts` | `xMiddleware` |
 | Schema | `src/schemas/x.schema.ts` | `xSchema` |
 | Test | `test/<area>/<name>.spec.ts` | |
+
+## Services and repositories
+
+- A service takes the abstract repository as an argument (`notifyBuild(repo, input)`); it never imports a concrete repository, `lib/telegram.ts`, `c` or `env`.
+- Repositories contain no business rules. Routes reach them only through `c.var`.
+- Tests inject `InMemoryNotificationRepository` with `createApp({ notifications })`.
 
 ## Routes
 
@@ -30,6 +39,11 @@
 - `import type` for types (`verbatimModuleSyntax`). No `any` in `src/`.
 - Dependencies are Workers-compatible; do not add packages that need Node built-ins.
 
+## Outbound HTTP
+
+- Call other services only through `httpRequest` (`src/common/http/http-client.ts`); never call `fetch` directly. It adds the timeout and JSON handling, and its `HttpClientError` carries no URL.
+- A client in `src/lib/` maps the status and `HttpClientError.kind` to an `AppError` (`err(...)`); it never lets a raw fetch error escape.
+
 ## Telegram
 
 - Send with `parse_mode: 'HTML'` and escape every interpolated value (`&`, `<`, `>`). Messages are capped at 4096 characters; truncate, don't fail.
@@ -38,5 +52,5 @@
 ## Tooling
 
 - Package manager: pnpm. Type check: `pnpm typecheck`. Build: `pnpm build`.
-- Tests (once added): Vitest; call the app with `app.request(...)` and mock `fetch` for Telegram. A test never calls the real Telegram API.
-- Done means `pnpm typecheck && pnpm build` pass, plus `pnpm test` once it exists.
+- Tests: `pnpm test` (Vitest, `test/**/*.spec.ts`, type-checked by `pnpm typecheck`); call the app with `app.request(...)` and mock `fetch` for Telegram. A test never calls the real Telegram API.
+- Done means `pnpm typecheck && pnpm build && pnpm test` pass.

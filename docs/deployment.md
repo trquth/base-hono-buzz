@@ -2,13 +2,13 @@
 
 ## Bindings
 
-Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.dev.vars` as `NAME=value`.
+Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.env` as `NAME=value` (copy `.env.example`).
 
 | Name | Kind | Notes |
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` | `bindings.secret()` | from @BotFather |
-| `TELEGRAM_CHAT_ID` | `bindings.secret()` or `bindings.text()` | target chat or channel id; negative for groups |
-| `NOTIFY_API_KEY` | `bindings.secret()` | shared with the GitHub Action; 32+ random characters |
+| `TELEGRAM_CHAT_ID` | `bindings.secret()` | target chat or channel id; negative for groups |
+| `NOTIFY_API_KEY` | `bindings.secret()` | shared with the GitHub Action; 32+ random characters (e.g. `openssl rand -hex 32`); an empty value rejects every protected request |
 
 ## Steps
 
@@ -18,4 +18,4 @@ Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.dev.
 
 ## GitHub
 
-Repository secrets used by the workflow: `NOTIFY_URL` (the deployed Worker URL) and `NOTIFY_API_KEY` (same value as the Worker secret). Rotate both sides together.
+Repository (or organization) secrets used by `.github/workflows/notify.yml`: `NOTIFY_URL` (the deployed Worker URL, no trailing path) and `NOTIFY_API_KEY` (same value as the Worker secret). Callers must pass both, explicitly or with `secrets: inherit`. Rotate the Worker secret and the GitHub secret together. See [architecture.md](architecture.md) for the caller snippet.

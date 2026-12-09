@@ -1,0 +1,84 @@
+name: Notify
+
+# Reusable workflow: reports a finished build to the Telegram notifier (POST /notify).
+#
+# Caller example:
+#   notify:
+#     needs: build
+#     if: always()
+#     uses: <owner>/base-hono-telegram-notifier/.github/workflows/notify.yml@main
+#     with:
+#       status: ${{ needs.build.result }}
+#     secrets:
+#       NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+#       NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
+
+on:
+  workflow_call:
+    inputs:
+      status:
+        description: 'Build result: success, failure or cancelled (skipped is reported as cancelled)'
+        type: string
+        required: true
+      message:
+        description: Optional note added to the message
+        type: string
+        required: false
+        default: ''
+    secrets:
+      NOTIFY_URL:
+        description: Base URL of the deployed notifier, without a trailing path
+        required: true
+      NOTIFY_API_KEY:
+        description: Bearer key for POST /notify
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Send notification
+        env:
+          NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
+          NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
+          NOTIFY_STATUS: ${{ inputs.status }}
+          NOTIFY_MESSAGE: ${{ inputs.message }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +x
+          # A notification problem must never fail the build: every path below ends with exit 0.
+          if [ -z "${NOTIFY_URL:-}" ] || [ -z "${NOTIFY_API_KEY:-}" ]; then
+            echo "NOTIFY_URL or NOTIFY_API_KEY is not set; skipping notification."
+            exit 0
+          fi
+          case "$NOTIFY_STATUS" in
+            success|failure|cancelled) STATUS="$NOTIFY_STATUS" ;;
+            skipped) STATUS="cancelled" ;;
+            *) STATUS="failure" ;;
+          esac
+          # jq builds the JSON, so quotes, backslashes and newlines in values are escaped safely.
+          PAYLOAD=$(jq -n \
+            --arg status "$STATUS" --arg repo "$REPO" --arg branch "$BRANCH" \
+            --arg commit "$COMMIT" --arg workflow "$WORKFLOW" --arg runUrl "$RUN_URL" \
+            --arg message "$NOTIFY_MESSAGE" \
+            '{status: $status, repo: $repo, branch: $branch, commit: $commit, workflow: $workflow, runUrl: $runUrl}
+             + (if $message == "" then {} else {message: $message} end)') || { echo "Could not build the payload."; exit 0; }
+          RESPONSE_FILE=$(mktemp)
+          # The key goes to curl on stdin, so it never appears in a command line.
+          HTTP_CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$NOTIFY_API_KEY" | curl --silent \
+            --config - --max-time 20 --output "$RESPONSE_FILE" --write-out '%{http_code}' \
+            --request POST --header 'Content-Type: application/json' --data "$PAYLOAD" \
+            "${NOTIFY_URL%/}/notify" 2>/dev/null) || HTTP_CODE="000"
+          # curl's own error text names the host, so it is discarded; the status code is enough to debug.
+          echo "Notifier answered HTTP ${HTTP_CODE}"
+          if [ "$HTTP_CODE" = "000" ]; then echo "Could not reach the notifier."; fi
+          cat "$RESPONSE_FILE" 2>/dev/null || true
+          echo
+          exit 0
