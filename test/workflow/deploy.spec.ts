@@ -11,6 +11,12 @@ const deploySteps: any[] = deploy.steps
 const allSteps = [...verifySteps, ...deploySteps]
 const runOf = (s: any): string => s.run ?? ''
 const indexIn = (steps: any[], needle: string) => steps.findIndex((s) => runOf(s).includes(needle))
+// The Worker's secrets, as declared in cloudflare.config.ts; each deploy uploads them from GitHub.
+const WORKER_SECRETS = [...readFileSync('cloudflare.config.ts', 'utf8').matchAll(/(\w+): bindings\.secret\(\)/g)].map((m) => m[1])
+const DEPLOY_SECRETS = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...WORKER_SECRETS]
+const SECRETS_FILE = '.github/worker-secrets.env'
+const DEPLOY_COMMAND = `pnpm exec cf deploy --prebuilt --secrets-file ${SECRETS_FILE}`
+const CHECK_STEP = 'Check deploy secrets'
 const IF_TAG_OR_MAIN = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')"
 
 describe('deploy workflow: triggers', () => {
@@ -75,9 +81,9 @@ describe('deploy workflow: jobs', () => {
     const order = [
       indexIn(deploySteps, 'pnpm install --frozen-lockfile'),
       deploySteps.findIndex((s) => s.uses?.startsWith('actions/download-artifact')),
-      deploySteps.findIndex((s) => s.name === 'Check Cloudflare secrets'),
+      deploySteps.findIndex((s) => s.name === CHECK_STEP),
       indexIn(deploySteps, 'cf deploy --prebuilt --dry-run'),
-      deploySteps.findIndex((s) => runOf(s) === 'pnpm exec cf deploy --prebuilt')
+      deploySteps.findIndex((s) => runOf(s) === DEPLOY_COMMAND)
     ]
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
@@ -85,10 +91,12 @@ describe('deploy workflow: jobs', () => {
   })
 
   it('the secrets check names each missing secret and fails', () => {
-    const step = deploySteps.find((s) => s.name === 'Check Cloudflare secrets')
-    // Names the GitHub secrets to add (BUZZ_ prefix), not the env vars cf reads.
-    expect(runOf(step)).toContain('missing="$missing BUZZ_CLOUDFLARE_API_TOKEN"')
-    expect(runOf(step)).toContain('missing="$missing BUZZ_CLOUDFLARE_ACCOUNT_ID"')
+    const step = deploySteps.find((s) => s.name === CHECK_STEP)
+    // Every deploy secret, named as the GitHub secret to add (BUZZ_ prefix), not as the env var cf reads.
+    expect(WORKER_SECRETS.length).toBe(8)
+    for (const name of DEPLOY_SECRETS) {
+      expect(runOf(step)).toContain(`[ -n "$${name}" ] || missing="$missing BUZZ_${name}"`)
+    }
     expect(runOf(step)).toContain('::error')
     expect(runOf(step)).toContain('exit 1')
   })
@@ -128,17 +136,26 @@ describe('deploy workflow: safety', () => {
     }
   })
 
-  it('gives the Cloudflare credentials only to the secrets check and the deploy step', () => {
-    const withCreds = allSteps.filter((s) => JSON.stringify(s.env ?? {}).includes('CLOUDFLARE'))
-    expect(withCreds.map((s) => s.name)).toEqual(['Check Cloudflare secrets', 'Deploy to Cloudflare'])
-    for (const s of withCreds) {
-      expect(Object.keys(s.env).sort()).toEqual(['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'])
-      // cf reads CLOUDFLARE_*; the repository secrets carry the BUZZ_ prefix.
-      expect(s.env.CLOUDFLARE_API_TOKEN).toBe('${{ secrets.BUZZ_CLOUDFLARE_API_TOKEN }}')
-      expect(s.env.CLOUDFLARE_ACCOUNT_ID).toBe('${{ secrets.BUZZ_CLOUDFLARE_ACCOUNT_ID }}')
+  it('gives the deploy secrets only to the secrets check and the deploy step', () => {
+    const withSecrets = allSteps.filter((s) => JSON.stringify(s.env ?? {}).includes('secrets.'))
+    expect(withSecrets.map((s) => s.name)).toEqual([CHECK_STEP, 'Deploy to Cloudflare'])
+    for (const s of withSecrets) {
+      expect(Object.keys(s.env).sort()).toEqual([...DEPLOY_SECRETS].sort())
+      // cf and the Worker read the plain names; the repository secrets carry the BUZZ_ prefix.
+      for (const name of DEPLOY_SECRETS) expect(s.env[name]).toBe(`\${{ secrets.BUZZ_${name} }}`)
     }
     expect(verify.env).not.toHaveProperty('CLOUDFLARE_API_TOKEN')
-    expect(withCreds.at(-1).run).toBe('pnpm exec cf deploy --prebuilt')
+    expect(withSecrets.at(-1).run).toBe(DEPLOY_COMMAND)
+  })
+
+  it('uploads the Worker secrets with each deploy from a file that names them and holds no value', () => {
+    const lines = readFileSync(SECRETS_FILE, 'utf8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'))
+    // cf deploy --secrets-file: only declared keys are uploaded, and the environment overrides the file's values.
+    expect(lines).toEqual(WORKER_SECRETS.map((name) => `${name}=`))
+    expect(raw).not.toMatch(/>>?\s*\S*worker-secrets/) // no step writes values into it
   })
 
   it('never writes a secret into a command or prints the environment', () => {
@@ -146,8 +163,9 @@ describe('deploy workflow: safety', () => {
     expect(raw).not.toMatch(/set -x|printenv|\benv\b\s*$|echo .*\$\{?CLOUDFLARE_API/m)
   })
 
-  it('does not set, read or sync any Worker secret', () => {
-    expect(raw).not.toMatch(/workers secrets|TELEGRAM_|SLACK_WEBHOOK|DISCORD_WEBHOOK|SWAGGER_/)
+  it('never sets Worker secrets one by one or prints them', () => {
+    expect(raw).not.toContain('workers secrets')
+    expect(raw).not.toMatch(/echo .*\$\{?(TELEGRAM|SLACK|DISCORD|NOTIFY|SWAGGER)_/)
   })
 
   it('uses the cf CLI, not wrangler', () => {

@@ -41,11 +41,16 @@ The system SHALL run a verify job that installs with a frozen lockfile, type che
 - **THEN** the deploy job deploys the build that the verify job produced
 
 ### Requirement: Missing Cloudflare secrets are reported clearly
-The system SHALL fail the deploy job before deploying, with an error naming each missing secret, when the repository secret `BUZZ_CLOUDFLARE_API_TOKEN` or `BUZZ_CLOUDFLARE_ACCOUNT_ID` is not set.
+The system SHALL fail the deploy job before deploying, with an error naming each missing secret, when any deploy secret is not set: `BUZZ_CLOUDFLARE_API_TOKEN`, `BUZZ_CLOUDFLARE_ACCOUNT_ID`, or `BUZZ_<NAME>` for any of the Worker's secrets.
 
 #### Scenario: A secret is missing
 - **WHEN** `BUZZ_CLOUDFLARE_ACCOUNT_ID` is not set in the repository
 - **THEN** the deploy job fails with an error that names `BUZZ_CLOUDFLARE_ACCOUNT_ID`
+- **AND** nothing is deployed
+
+#### Scenario: A Worker secret is missing
+- **WHEN** `BUZZ_TELEGRAM_BOT_TOKEN` is not set in the repository
+- **THEN** the deploy job fails with an error that names `BUZZ_TELEGRAM_BOT_TOKEN`
 - **AND** nothing is deployed
 
 ### Requirement: Deploys are recorded in the production environment
@@ -56,18 +61,22 @@ The system SHALL run the deploy job in the GitHub environment `production`, link
 - **THEN** the run appears under the repository's deployments for `production`
 
 ### Requirement: Credentials stay in two steps
-The system SHALL read the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` and `BUZZ_CLOUDFLARE_ACCOUNT_ID` into the environment variables `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment of the secrets check and the deploy step only, SHALL NOT write a secret into a command line, SHALL give no secret to any third-party action, and SHALL grant the workflow read-only repository permissions.
+The system SHALL read the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` and `BUZZ_CLOUDFLARE_ACCOUNT_ID` into the environment variables `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and each `BUZZ_<NAME>` Worker secret into `<NAME>`, in the environment of the secrets check and the deploy step only, SHALL NOT write a secret into a command line, SHALL give no secret to any third-party action, and SHALL grant the workflow read-only repository permissions.
 
 #### Scenario: Other steps
 - **WHEN** the install, check, build or any action step runs
-- **THEN** it has no Cloudflare credential in its environment
+- **THEN** it has no Cloudflare credential or Worker secret in its environment
 
-### Requirement: The Worker's secrets are not managed here
-The system SHALL NOT read, set or log the Worker's own secrets (bot token, chat id, API key, webhook URLs, Swagger credentials) in the deploy workflow.
+### Requirement: The Worker's secrets are uploaded from GitHub on every deploy
+The system SHALL upload the Worker's secrets (every `bindings.secret()` in `cloudflare.config.ts`) with each deployed version, taking each value from the repository secret `BUZZ_<NAME>`, from a committed file `.github/worker-secrets.env` that names the keys and holds no value, and SHALL NOT print a secret or write one to a file.
+
+#### Scenario: First deploy
+- **WHEN** the Worker does not exist yet and every deploy secret is set
+- **THEN** the deploy creates the Worker with its secrets
 
 #### Scenario: Deploy
-- **WHEN** the workflow deploys
-- **THEN** the Worker's existing secrets are left unchanged
+- **WHEN** the workflow deploys an existing Worker
+- **THEN** the Worker's secrets equal the `BUZZ_*` repository secrets
 
 ### Requirement: One deploy at a time
 The system SHALL queue deploys in one concurrency group and SHALL NOT cancel a deploy that is running.

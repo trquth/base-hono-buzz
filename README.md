@@ -258,9 +258,9 @@ pnpm release --dry-run  # run the checks and show what would happen, change noth
 |---|---|---|
 | Repository secret | `BUZZ_CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Edit Cloudflare Workers**, scoped to your account |
 | Repository secret | `BUZZ_CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id |
-| Repository secret (optional) | `NOTIFY_URL`, `NOTIFY_API_KEY` | The deployed Worker's URL and its `NOTIFY_API_KEY`, to get the result in your chats |
+| Repository secrets | `BUZZ_TELEGRAM_BOT_TOKEN`, `BUZZ_TELEGRAM_CHAT_ID`, `BUZZ_SLACK_WEBHOOK_URL`, `BUZZ_DISCORD_WEBHOOK_URL`, `BUZZ_NOTIFY_API_KEY`, `BUZZ_SWAGGER_ENABLED`, `BUZZ_SWAGGER_USER`, `BUZZ_SWAGGER_PASSWORD` | The Worker's secrets; every deploy uploads them (without the `BUZZ_` prefix), so the first deploy creates the Worker with them. Unused platform: `disabled` |
+| Repository secret (optional) | `NOTIFY_URL`, `NOTIFY_API_KEY` | The deployed Worker's URL and the same value as `BUZZ_NOTIFY_API_KEY`, to get the result in your chats |
 | Repository variable (optional) | `WORKER_URL` | The deployed URL; linked from the `production` deployment |
-| Worker secrets, set once by hand | `NOTIFY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `SWAGGER_*` | `pnpm exec cf workers secrets update <name>`; the workflow never reads or changes them. Set them before the first deploy |
 
 Details in `docs/deployment.md`.
 
@@ -292,7 +292,7 @@ Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answ
 | `pnpm typecheck` | Generate the `Env` type, then type-check |
 | `pnpm build` | Build with `cf build` |
 | `pnpm test` | Run the Vitest suite |
-| `pnpm generate:key` | Print a new random `NOTIFY_API_KEY` (nothing is written; paste it into `.env`, the Worker secret and the GitHub secret) |
+| `pnpm generate:key` | Print a new random `NOTIFY_API_KEY` (nothing is written; paste it into `.env` and the GitHub secrets `BUZZ_NOTIFY_API_KEY` and `NOTIFY_API_KEY`) |
 | `pnpm release [patch\|minor\|major\|x.y.z] [--dry-run]` | Check, bump, tag and push a release; the tag deploys the Worker |
 | `pnpm manage [action]` | Interactive menu of the everyday commands |
 | `pnpm run deploy` | Deploy from your machine with `cf deploy` (releases normally go through the tag workflow) |

@@ -19,17 +19,32 @@ Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.env`
 `.github/workflows/deploy.yml` deploys the Worker when a version tag is pushed (or by hand from the Actions tab, on main). It follows the Lexigram990 projects: three jobs.
 
 1. `verify` ("Typecheck, test and build"): checks the tagged commit is on main, sets up pnpm (from `packageManager`) and Node (from `.nvmrc`), installs with `pnpm install --frozen-lockfile`, runs `pnpm typecheck`, `pnpm test` and `pnpm build`, and uploads the build output (`.cloudflare/output`, a hidden folder) as an artifact.
-2. `deploy` ("Deploy to Cloudflare", environment `production`): downloads that build, runs "Check Cloudflare secrets" (fails with an error naming each missing secret), dry-runs with `cf deploy --prebuilt --dry-run`, then deploys with `cf deploy --prebuilt`. What was tested is exactly what ships.
+2. `deploy` ("Deploy to Cloudflare", environment `production`): downloads that build, runs "Check deploy secrets" (fails with an error naming each missing secret), dry-runs with `cf deploy --prebuilt --dry-run`, then deploys with `cf deploy --prebuilt --secrets-file .github/worker-secrets.env`, which uploads the Worker's secrets with the new version. What was tested is exactly what ships.
 3. `notify`: calls `notify.yml` with the result and the failed stage; it never fails the run.
 
-Only GitHub's `actions/*` and `pnpm/action-setup` are used, none of them gets a secret, and the Cloudflare credentials reach only the secrets check and the deploy step.
+Only GitHub's `actions/*` and `pnpm/action-setup` are used, none of them gets a secret, and the Cloudflare credentials and Worker secrets reach only the secrets check and the deploy step.
+
+**Worker secrets come from GitHub.** Every deploy uploads them, so the first deploy creates the Worker with them and GitHub is the one place to set them. `.github/worker-secrets.env` names the keys and holds no value; `cf` uploads only those keys and takes each value from the deploy step's environment, which maps the repository secret `BUZZ_<NAME>` to `<NAME>`. A value changed by hand on the Worker (`cf workers secrets update`) is replaced at the next deploy, so change the GitHub secret instead, then release or re-run the deploy. A new `bindings.secret()` in `cloudflare.config.ts` needs a line in that file, a `BUZZ_` secret and the two `env:` entries (`test/workflow/deploy.spec.ts` fails until they match).
 
 **One-time setup**
 
 1. Create a Cloudflare API token with the **Edit Cloudflare Workers** permission, scoped to this account only (dashboard → Manage account → Account API tokens).
-2. Add the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` (that token) and `BUZZ_CLOUDFLARE_ACCOUNT_ID` (your account id): Settings → Secrets and variables → Actions. The workflow passes them to `cf` as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the names it reads.
-3. Set the Worker's own secrets once with the `cf` CLI, for example `pnpm exec cf workers secrets update TELEGRAM_BOT_TOKEN`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTIFY_API_KEY`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `SWAGGER_ENABLED`, `SWAGGER_USER`, `SWAGGER_PASSWORD`. The workflow never reads or changes them, so no chat token or webhook URL lives in GitHub. Do this before the first deploy. Use `pnpm exec cf cli search "<task>"` to find the exact command.
-4. Optional: to get the result in your chats, add the secrets `NOTIFY_URL` and `NOTIFY_API_KEY` and the repository variable `WORKER_URL` (the deployed URL, also linked from the `production` deployment). To require an approval before each deploy, add required reviewers to the `production` environment (Settings → Environments); the workflow needs no change.
+2. Add these repository secrets (Settings → Secrets and variables → Actions → New repository secret). All ten are required; the deploy stops before shipping and names any that is missing.
+
+   | Repository secret | Becomes | Value |
+   |---|---|---|
+   | `BUZZ_CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_API_TOKEN` (read by `cf`) | the token from step 1 |
+   | `BUZZ_CLOUDFLARE_ACCOUNT_ID` | `CLOUDFLARE_ACCOUNT_ID` (read by `cf`) | your account id |
+   | `BUZZ_TELEGRAM_BOT_TOKEN` | Worker secret `TELEGRAM_BOT_TOKEN` | from @BotFather |
+   | `BUZZ_TELEGRAM_CHAT_ID` | `TELEGRAM_CHAT_ID` | target chat id |
+   | `BUZZ_SLACK_WEBHOOK_URL` | `SLACK_WEBHOOK_URL` | the webhook, or `disabled` |
+   | `BUZZ_DISCORD_WEBHOOK_URL` | `DISCORD_WEBHOOK_URL` | the webhook, or `disabled` |
+   | `BUZZ_NOTIFY_API_KEY` | `NOTIFY_API_KEY` | `pnpm generate:key` |
+   | `BUZZ_SWAGGER_ENABLED` | `SWAGGER_ENABLED` | `false` (or `true`) |
+   | `BUZZ_SWAGGER_USER`, `BUZZ_SWAGGER_PASSWORD` | `SWAGGER_USER`, `SWAGGER_PASSWORD` | any value; a strong password if the docs are on |
+
+3. Push a version tag (`pnpm release`) or run the workflow by hand: the first deploy creates the Worker with its secrets. No local deploy is needed.
+4. Optional: to get the result in your chats, add the secrets `NOTIFY_URL` and `NOTIFY_API_KEY` (the same value as `BUZZ_NOTIFY_API_KEY`) and the repository variable `WORKER_URL` (the deployed URL, also linked from the `production` deployment). To require an approval before each deploy, add required reviewers to the `production` environment (Settings → Environments); the workflow needs no change.
 
 **Release**
 
@@ -55,8 +70,8 @@ Only tags like `v1.2.3` deploy (`vtest`, `v1.2` and `v1.2.3-rc` do not), and a t
 
 1. `pnpm install --frozen-lockfile`
 2. `pnpm typecheck && pnpm build`
-3. `pnpm run deploy` (`cf deploy`). Set the production secrets with the `cf` CLI (`pnpm exec cf --help`, then `cf cli search`).
+3. Deploys go through GitHub Actions (above), which also uploads the Worker's secrets. `pnpm run deploy` (`cf deploy`) still works from a machine for an existing Worker, but the next workflow deploy replaces its secrets with the GitHub ones.
 
 ## GitHub
 
-Repository (or organization) secrets used by `.github/workflows/notify.yml`: `NOTIFY_URL` (the deployed Worker URL, no trailing path) and `NOTIFY_API_KEY` (same value as the Worker secret). Callers must pass both, explicitly or with `secrets: inherit`. Rotate the Worker secret and the GitHub secret together. See [architecture.md](architecture.md) for the caller snippet.
+Repository (or organization) secrets used by `.github/workflows/notify.yml`: `NOTIFY_URL` (the deployed Worker URL, no trailing path) and `NOTIFY_API_KEY` (same value as `BUZZ_NOTIFY_API_KEY`, which the deploy uploads as the Worker secret). Callers must pass both, explicitly or with `secrets: inherit`. Rotate the key by changing both GitHub secrets, then deploying. See [architecture.md](architecture.md) for the caller snippet.

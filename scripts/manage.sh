@@ -121,7 +121,7 @@ a_typecheck() { task "🔎 Type check" 1; tstep "Type check (cf workers types + 
 a_build()     { task "🏗  Build" 1; tstep "Build (cf build)" pnpm build; }
 a_test()      { task "🧪 Tests" 1; tstep "Tests (vitest)" pnpm test; }
 a_install()   { task "📦 Install dependencies" 1; tstep "pnpm install --frozen-lockfile (lockfile must not change)" pnpm install --frozen-lockfile; }
-a_key()       { header "New NOTIFY_API_KEY (printed only; nothing is written)"; pnpm -s generate:key; say "Paste it into .env, the Worker secret and the GitHub secret."; }
+a_key()       { header "New NOTIFY_API_KEY (printed only; nothing is written)"; pnpm -s generate:key; say "Paste it into .env and the GitHub secrets BUZZ_NOTIFY_API_KEY and NOTIFY_API_KEY, then deploy."; }
 a_check() {
   task "✅ Type check + test + build (what CI and releases run)" 3
   local rc=0
