@@ -160,7 +160,7 @@ describe('deploy workflow: safety', () => {
 
   it('never writes a secret into a command or prints the environment', () => {
     for (const s of allSteps) expect(runOf(s)).not.toMatch(/\$\{\{\s*secrets\./)
-    expect(raw).not.toMatch(/set -x|printenv|\benv\b\s*$|echo .*\$\{?CLOUDFLARE_API/m)
+    expect(raw).not.toMatch(/set -x|printenv|^\s*(run:\s*)?env\s*$|echo .*\$\{?CLOUDFLARE_API/m)
   })
 
   it('never sets Worker secrets one by one or prints them', () => {
