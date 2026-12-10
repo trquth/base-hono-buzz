@@ -1,6 +1,6 @@
 # Deployment
 
-The Worker is named `buzz` (`cloudflare.config.ts`), so it is served at `https://buzz.<account-subdomain>.workers.dev`; the package and repository keep the name `base-hono-buzz`. Renaming the Worker deploys a new one: the old Worker keeps running until it is deleted in the dashboard, and `NOTIFY_URL` and `WORKER_URL` must be updated.
+The Worker is named `buzz` (`cloudflare.config.ts`), so it is served at `https://buzz.<account-subdomain>.workers.dev`; the package and repository keep the name `base-hono-buzz`. Renaming the Worker deploys a new one: the old Worker keeps running until it is deleted in the dashboard, and the URL written in `.github/workflows/deploy.yml` (environment, `live_url`, `NOTIFY_URL`) and callers' `NOTIFY_URL` secrets must be updated.
 
 ## Bindings
 
@@ -22,7 +22,7 @@ Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.env`
 
 1. `verify` ("Typecheck, test and build"): checks the tagged commit is on main, sets up pnpm (from `packageManager`) and Node (from `.nvmrc`), installs with `pnpm install --frozen-lockfile`, runs `pnpm typecheck`, `pnpm test` and `pnpm build`, and uploads the build output (`.cloudflare/output`, a hidden folder) as an artifact.
 2. `deploy` ("Deploy to Cloudflare", environment `production`): downloads that build, runs "Check deploy secrets" (fails with an error naming each missing secret), dry-runs with `cf deploy --prebuilt --dry-run`, then deploys with `cf deploy --prebuilt --secrets-file .github/worker-secrets.env`, which uploads the Worker's secrets with the new version. What was tested is exactly what ships.
-3. `notify`: calls `notify.yml` with the result and the failed stage; it never fails the run.
+3. `notify`: calls `notify.yml` with the result and the failed stage, which posts to `POST /notify/telegram/build` on `https://buzz.tranquthien.workers.dev` with `BUZZ_NOTIFY_API_KEY`; it never fails the run.
 
 Only GitHub's `actions/*` and `pnpm/action-setup` are used, none of them gets a secret, and the Cloudflare credentials and Worker secrets reach only the secrets check and the deploy step.
 
@@ -46,7 +46,7 @@ Only GitHub's `actions/*` and `pnpm/action-setup` are used, none of them gets a 
    | `BUZZ_SWAGGER_USER`, `BUZZ_SWAGGER_PASSWORD` | `SWAGGER_USER`, `SWAGGER_PASSWORD` | any value; a strong password if the docs are on |
 
 3. Push a version tag (`pnpm release`) or run the workflow by hand: the first deploy creates the Worker with its secrets. No local deploy is needed.
-4. Optional: to get the result in your chats, add the secrets `NOTIFY_URL` and `NOTIFY_API_KEY` (the same value as `BUZZ_NOTIFY_API_KEY`) and the repository variable `WORKER_URL` (the deployed URL, also linked from the `production` deployment). To require an approval before each deploy, add required reviewers to the `production` environment (Settings → Environments); the workflow needs no change.
+4. Optional: to require an approval before each deploy, add required reviewers to the `production` environment (Settings → Environments); the workflow needs no change.
 
 **Release**
 
@@ -76,4 +76,4 @@ Only tags like `v1.2.3` deploy (`vtest`, `v1.2` and `v1.2.3-rc` do not), and a t
 
 ## GitHub
 
-Repository (or organization) secrets used by `.github/workflows/notify.yml`: `NOTIFY_URL` (the deployed Worker URL, no trailing path) and `NOTIFY_API_KEY` (same value as `BUZZ_NOTIFY_API_KEY`, which the deploy uploads as the Worker secret). Callers must pass both, explicitly or with `secrets: inherit`. Rotate the key by changing both GitHub secrets, then deploying. See [architecture.md](architecture.md) for the caller snippet.
+`.github/workflows/notify.yml` posts to `POST /notify/telegram/build` and takes the secrets `NOTIFY_URL` (the Worker URL, `https://buzz.tranquthien.workers.dev`, no trailing path) and `NOTIFY_API_KEY` (the Worker's key, `BUZZ_NOTIFY_API_KEY` here). This repository's deploy passes them itself; another repository that calls it sets both as its own secrets and passes them explicitly or with `secrets: inherit`. Rotating the key: change `BUZZ_NOTIFY_API_KEY`, deploy, then update the callers' `NOTIFY_API_KEY`. See [architecture.md](architecture.md) for the caller snippet.

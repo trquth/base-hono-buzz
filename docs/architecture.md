@@ -131,9 +131,9 @@ The same layout is written in each platform's markup (Telegram HTML, Slack mrkdw
 
 ## GitHub Action caller
 
-`.github/workflows/deploy.yml` releases the Worker on a `vX.Y.Z` tag on main: a `verify` job (typecheck, test, build, upload the build), a `deploy` job in the `production` environment (secrets check, dry run, `cf deploy --prebuilt --secrets-file .github/worker-secrets.env`, which uploads the Worker's secrets from the `BUZZ_*` repository secrets on every deploy), and a `notify` job that reports the result through `notify.yml`; see [deployment.md](deployment.md). `pnpm release` (`scripts/release.sh`) cuts the tag, and `pnpm manage` (`scripts/manage.sh`) is a menu over the everyday commands.
+`.github/workflows/deploy.yml` releases the Worker on a `vX.Y.Z` tag on main: a `verify` job (typecheck, test, build, upload the build), a `deploy` job in the `production` environment (secrets check, dry run, `cf deploy --prebuilt --secrets-file .github/worker-secrets.env`, which uploads the Worker's secrets from the `BUZZ_*` repository secrets on every deploy), and a `notify` job that reports the result to Telegram through `notify.yml` (`NOTIFY_URL` is `https://buzz.tranquthien.workers.dev`, written in the workflow, and the key is `BUZZ_NOTIFY_API_KEY`); see [deployment.md](deployment.md). `pnpm release` (`scripts/release.sh`) cuts the tag, and `pnpm manage` (`scripts/manage.sh`) is a menu over the everyday commands.
 
-`.github/workflows/notify.yml` is a **reusable workflow** (`on: workflow_call`) that posts to `POST /notify`. Inputs: `status` (required; `success`, `failure`, `cancelled`; `skipped` is reported as `cancelled`) and the optional `message`, `project`, `failed_stage`, `live_url` and `platforms` (comma-separated) (the actor comes from `github.actor`). Secrets: `NOTIFY_URL` (base URL of the deployed Worker) and `NOTIFY_API_KEY`. It reads repository, branch, commit, workflow name and run URL from the `github` context, builds the JSON with `jq` (so quotes and newlines in values are safe), passes the key to curl on stdin, and always exits 0 (`continue-on-error: true`, `permissions: {}`): a failed notification never fails the build. The shell step lives inline in the workflow because a reusable workflow called from another repository cannot read this repository's files; `test/workflow/notify.spec.ts` extracts and runs it against a stub server.
+`.github/workflows/notify.yml` is a **reusable workflow** (`on: workflow_call`) that posts the build report to `POST /notify/telegram/build` (Telegram only). Inputs: `status` (required; `success`, `failure`, `cancelled`; `skipped` is reported as `cancelled`) and the optional `message`, `project`, `failed_stage` and `live_url` (the actor comes from `github.actor`). Secrets: `NOTIFY_URL` (base URL of the deployed Worker) and `NOTIFY_API_KEY`. It reads repository, branch, commit, workflow name and run URL from the `github` context, builds the JSON with `jq` (so quotes and newlines in values are safe), passes the key to curl on stdin, and always exits 0 (`continue-on-error: true`, `permissions: {}`): a failed notification never fails the build. The shell step lives inline in the workflow because a reusable workflow called from another repository cannot read this repository's files; `test/workflow/notify.spec.ts` extracts and runs it against a stub server.
 
 Caller (in the repository whose build you want to report):
 
@@ -153,7 +153,6 @@ jobs:
       project: My App                # optional
       failed_stage: Build and test   # optional, shown on failures
       live_url: https://app.example.com   # optional, shown on success
-      platforms: telegram,slack      # optional, defaults to every configured platform
     secrets:
       NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
       NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}

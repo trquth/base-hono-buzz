@@ -19,3 +19,4 @@
 ## 4. Platforms
 
 - [x] 4.1 Add the optional `platforms` input to `.github/workflows/notify.yml` (comma-separated, trimmed, added as an array only when non-empty); verify `test/workflow/notify.spec.ts` covers the "Optional platforms" scenarios.
+- [x] 4.2 Send to Telegram only: post to `<NOTIFY_URL>/notify/telegram/build` and remove the `platforms` input; `test/workflow/notify.spec.ts` covers "Telegram only". Docs: `README.md`, `docs/architecture.md`, `docs/deployment.md`.

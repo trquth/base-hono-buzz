@@ -11,7 +11,7 @@ The system SHALL provide a workflow that other workflows call with `uses:` and a
 
 #### Scenario: Called after a build
 - **WHEN** a caller workflow runs the notify workflow with status "success" after its build job
-- **THEN** one POST is made to `<NOTIFY_URL>/notify` with the header `Authorization: Bearer <NOTIFY_API_KEY>`
+- **THEN** one POST is made to `<NOTIFY_URL>/notify/telegram/build` with the header `Authorization: Bearer <NOTIFY_API_KEY>`
 
 ### Requirement: Report content comes from the run
 The system SHALL build the request body from the GitHub run context: repository, branch, commit SHA, workflow name and the URL of the run, plus the given status and an optional `message` input.
@@ -35,16 +35,12 @@ The system SHALL accept the optional inputs `project`, `failed_stage` and `live_
 - **WHEN** none of the optional inputs is given
 - **THEN** the body has no `project`, `failedStage` or `liveUrl` field
 
-### Requirement: Optional platforms
-The system SHALL accept the optional input `platforms`, a comma-separated list such as `telegram,slack`, and add it to the body as the array `platforms` only when it names at least one platform, ignoring spaces and empty items.
+### Requirement: Telegram only
+The system SHALL send the report to Telegram only, through `POST /notify/telegram/build`, and SHALL NOT offer a `platforms` input or send a `platforms` field.
 
-#### Scenario: Platforms given
-- **WHEN** the workflow runs with platforms " slack , discord ,"
-- **THEN** the body has `platforms` equal to `["slack", "discord"]`
-
-#### Scenario: Platforms omitted
-- **WHEN** platforms is empty or only separators
-- **THEN** the body has no `platforms` field
+#### Scenario: No platform choice
+- **WHEN** the workflow runs
+- **THEN** the request goes to `<NOTIFY_URL>/notify/telegram/build` and the body has no `platforms` field
 
 ### Requirement: Notification never fails the build
 The system SHALL NOT fail the calling workflow run when the notification cannot be delivered, and SHALL report the HTTP status in the job log.

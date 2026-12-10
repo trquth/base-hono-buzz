@@ -54,7 +54,7 @@ The system SHALL fail the deploy job before deploying, with an error naming each
 - **AND** nothing is deployed
 
 ### Requirement: Deploys are recorded in the production environment
-The system SHALL run the deploy job in the GitHub environment `production`, linked to the `WORKER_URL` variable.
+The system SHALL run the deploy job in the GitHub environment `production`, linked to the Worker's URL `https://buzz.tranquthien.workers.dev`.
 
 #### Scenario: A deploy runs
 - **WHEN** the deploy job runs
@@ -86,7 +86,7 @@ The system SHALL queue deploys in one concurrency group and SHALL NOT cancel a d
 - **THEN** it waits for the first to finish
 
 ### Requirement: Report the result without failing the deploy
-The system SHALL report the deploy result through `notify.yml` after the deploy, whatever its result, and SHALL NOT fail the run when the notification fails or its secrets are not set.
+The system SHALL report the deploy result to Telegram through `notify.yml` after the deploy, whatever its result, posting to `https://buzz.tranquthien.workers.dev/notify/telegram/build` with the key `BUZZ_NOTIFY_API_KEY`, and SHALL NOT fail the run when the notification fails or its secrets are not set.
 
 #### Scenario: Failed deploy
 - **WHEN** the deploy job fails

@@ -6,7 +6,7 @@ The point of the notifier is that a repository gets a Telegram message when its 
 
 ## What Changes
 
-- Add `.github/workflows/notify.yml`, a reusable workflow (`workflow_call`) that posts the build result to `POST /notify`.
+- Add `.github/workflows/notify.yml`, a reusable workflow (`workflow_call`) that posts the build result to Telegram through `POST /notify/telegram/build` (originally `POST /notify`, every configured platform).
 - Document how another repository's workflow calls it, and the two repository secrets.
 
 ## Capabilities

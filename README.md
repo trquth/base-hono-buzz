@@ -212,7 +212,7 @@ Success (at least one platform sent) answers `{ "success": true, "data": { "sent
 
 ## ✅ GitHub Action
 
-Call the reusable workflow after your build job (see `docs/architecture.md` for details):
+Call the reusable workflow after your build job. It sends the build report to Telegram (`POST /notify/telegram/build`); see `docs/architecture.md` for details:
 
 ```yaml
 notify:
@@ -224,13 +224,12 @@ notify:
     project: My App                # optional, defaults to the repository name
     failed_stage: Build and test   # optional, shown on failures
     live_url: https://app.example.com   # optional, shown on success
-    platforms: telegram,slack      # optional, defaults to every configured platform
   secrets:
     NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
     NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
 ```
 
-Set `NOTIFY_URL` (the deployed Worker) and `NOTIFY_API_KEY` as repository secrets. A failed notification never fails the build.
+Set `NOTIFY_URL` (the deployed Worker, `https://buzz.tranquthien.workers.dev`) and `NOTIFY_API_KEY` as repository secrets in the calling repository. A failed notification never fails the build.
 
 ## 🚢 CI and automatic deploys
 
@@ -238,7 +237,7 @@ Pushing a version tag on `main` deploys the Worker. `.github/workflows/deploy.ym
 
 1. **Typecheck, test and build** (`verify`): checks the tagged commit is on `main`, installs with the frozen lockfile, runs `pnpm typecheck`, `pnpm test` and `pnpm build`, and keeps the build.
 2. **Deploy to Cloudflare** (`deploy`, environment `production`): checks the Cloudflare secrets are set (and names any that are missing), dry-runs the build and deploys it with `cf deploy --prebuilt`.
-3. **Report the result** (`notify`): posts the outcome through `notify.yml` (skipped quietly if `NOTIFY_URL` and `NOTIFY_API_KEY` are not set).
+3. **Report the result** (`notify`): sends the outcome to Telegram through `notify.yml` (`POST /notify/telegram/build` on `https://buzz.tranquthien.workers.dev`, with `BUZZ_NOTIFY_API_KEY`). It never fails the run.
 
 Only tags like `v1.2.3` deploy (`vtest`, `v1.2` and `v1.2.3-rc` do not). Deploys never overlap. A manual run (Actions → Deploy to Cloudflare → Run workflow) deploys the current `main`.
 
@@ -259,10 +258,8 @@ pnpm release --dry-run  # run the checks and show what would happen, change noth
 | Repository secret | `BUZZ_CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Edit Cloudflare Workers**, scoped to your account |
 | Repository secret | `BUZZ_CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id |
 | Repository secrets | `BUZZ_TELEGRAM_BOT_TOKEN`, `BUZZ_TELEGRAM_CHAT_ID`, `BUZZ_SLACK_WEBHOOK_URL`, `BUZZ_DISCORD_WEBHOOK_URL`, `BUZZ_NOTIFY_API_KEY`, `BUZZ_SWAGGER_ENABLED`, `BUZZ_SWAGGER_USER`, `BUZZ_SWAGGER_PASSWORD` | The Worker's secrets; every deploy uploads them (without the `BUZZ_` prefix), so the first deploy creates the Worker with them. Unused platform: `disabled` |
-| Repository secret (optional) | `NOTIFY_URL`, `NOTIFY_API_KEY` | The deployed Worker's URL and the same value as `BUZZ_NOTIFY_API_KEY`, to get the result in your chats |
-| Repository variable (optional) | `WORKER_URL` | The deployed URL; linked from the `production` deployment |
 
-Details in `docs/deployment.md`.
+The deploy reports to Telegram with `BUZZ_NOTIFY_API_KEY` on the Worker it deploys, so this repository needs no `NOTIFY_URL` or `NOTIFY_API_KEY`. Details in `docs/deployment.md`.
 
 ## 🧭 Script manager
 

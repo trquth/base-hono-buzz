@@ -4,8 +4,9 @@
 # Cloudflare Workers) and BUZZ_CLOUDFLARE_ACCOUNT_ID, passed to cf as CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # (the names cf reads). The Worker's own secrets are repository secrets too, BUZZ_<NAME> for each name in
 # .github/worker-secrets.env, and every deploy uploads them with the new version (so the first deploy creates the
-# Worker with them, and a value changed by hand on the Worker is replaced at the next deploy). Optional: NOTIFY_URL + NOTIFY_API_KEY secrets and the WORKER_URL
-# variable make the last job report the result through notify.yml and link the live URL.
+# Worker with them, and a value changed by hand on the Worker is replaced at the next deploy). The last job reports
+# the result to Telegram through notify.yml (POST /notify/telegram/build on https://buzz.tranquthien.workers.dev,
+# with BUZZ_NOTIFY_API_KEY), linking the live URL.
 name: Deploy to Cloudflare
 
 on:
@@ -82,10 +83,10 @@ jobs:
     env:
       CF_SEND_TELEMETRY: 'false'
 
-    # Shows each run under the repository's Deployments, linked to the live Worker when WORKER_URL is set
+    # Shows each run under the repository's Deployments, linked to the live Worker
     environment:
       name: production
-      url: ${{ vars.WORKER_URL }}
+      url: https://buzz.tranquthien.workers.dev
 
     steps:
       - name: Check out
@@ -167,7 +168,8 @@ jobs:
       # failure if any job failed, success if the deploy succeeded, otherwise (cancelled or skipped) cancelled
       status: ${{ contains(needs.*.result, 'failure') && 'failure' || (needs.deploy.result == 'success' && 'success' || 'cancelled') }}
       failed_stage: ${{ needs.verify.result == 'success' && 'Deploy to Cloudflare' || 'Typecheck, test and build' }}
-      live_url: ${{ vars.WORKER_URL }}
+      live_url: https://buzz.tranquthien.workers.dev
+    # Posts to POST /notify/telegram/build on the Worker this workflow deploys, with the key it was deployed with.
     secrets:
-      NOTIFY_URL: ${{ secrets.NOTIFY_URL }}
-      NOTIFY_API_KEY: ${{ secrets.NOTIFY_API_KEY }}
+      NOTIFY_URL: ${{ 'https://buzz.tranquthien.workers.dev' }}
+      NOTIFY_API_KEY: ${{ secrets.BUZZ_NOTIFY_API_KEY }}

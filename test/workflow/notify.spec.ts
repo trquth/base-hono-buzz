@@ -48,7 +48,6 @@ function run(url: string, extra: Record<string, string> = {}): Promise<Result> {
         NOTIFY_PROJECT: '',
         NOTIFY_FAILED_STAGE: '',
         NOTIFY_LIVE_URL: '',
-        NOTIFY_PLATFORMS: '',
         ACTOR: '',
         REPO: 'acme/app',
         BRANCH: 'main',
@@ -88,13 +87,13 @@ describe('notify.yml structure', () => {
 })
 
 describe('notify step', () => {
-  it('posts the run context to <NOTIFY_URL>/notify with the bearer key', async () => {
+  it('posts the run context to <NOTIFY_URL>/notify/telegram/build with the bearer key', async () => {
     const { seen, url } = await stub(200)
     const r = await run(url + '/')
     expect(r.status).toBe(0)
     expect(seen).toHaveLength(1)
     expect(seen[0]!.method).toBe('POST')
-    expect(seen[0]!.url).toBe('/notify')
+    expect(seen[0]!.url).toBe('/notify/telegram/build')
     expect(seen[0]!.headers.authorization).toBe(`Bearer ${KEY}`)
     expect(JSON.parse(seen[0]!.body)).toEqual({
       status: 'success',
@@ -138,25 +137,17 @@ describe('notify step', () => {
     expect(JSON.parse(seen[0]!.body)).toMatchObject({ failedStage: stage, project: 'My `App`', actor: 'dev"x' })
   })
 
-  it.each([
-    ['telegram,slack', ['telegram', 'slack']],
-    [' slack , discord ,', ['slack', 'discord']],
-    ['discord', ['discord']]
-  ])('sends the platforms %j as an array', async (value, expected) => {
+  it('sends to Telegram only: no platforms input and no platforms field', async () => {
+    expect(workflow.on.workflow_call.inputs).not.toHaveProperty('platforms')
+    expect(step.env).not.toHaveProperty('NOTIFY_PLATFORMS')
     const { seen, url } = await stub(200)
-    await run(url, { NOTIFY_PLATFORMS: value })
-    expect(JSON.parse(seen[0]!.body).platforms).toEqual(expected)
-  })
-
-  it.each(['', '  ', ',,'])('omits platforms when the input is %j', async (value) => {
-    const { seen, url } = await stub(200)
-    await run(url, { NOTIFY_PLATFORMS: value })
+    await run(url)
     expect(JSON.parse(seen[0]!.body)).not.toHaveProperty('platforms')
   })
 
   it('declares the optional inputs as not required', () => {
     const inputs = workflow.on.workflow_call.inputs
-    for (const name of ['project', 'failed_stage', 'live_url', 'platforms']) {
+    for (const name of ['project', 'failed_stage', 'live_url']) {
       expect(inputs[name].required).toBe(false)
       expect(inputs[name].type).toBe('string')
     }

@@ -17,6 +17,7 @@ const DEPLOY_SECRETS = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', ...WORK
 const SECRETS_FILE = '.github/worker-secrets.env'
 const DEPLOY_COMMAND = `pnpm exec cf deploy --prebuilt --secrets-file ${SECRETS_FILE}`
 const CHECK_STEP = 'Check deploy secrets'
+const WORKER_URL = 'https://buzz.tranquthien.workers.dev'
 const IF_TAG_OR_MAIN = "github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')"
 
 describe('deploy workflow: triggers', () => {
@@ -73,8 +74,8 @@ describe('deploy workflow: jobs', () => {
     expect(down.with.path).toBe(up.with.path)
   })
 
-  it('deploy runs in the production environment, linked to WORKER_URL', () => {
-    expect(deploy.environment).toEqual({ name: 'production', url: '${{ vars.WORKER_URL }}' })
+  it('deploy runs in the production environment, linked to the Worker', () => {
+    expect(deploy.environment).toEqual({ name: 'production', url: WORKER_URL })
   })
 
   it('deploy installs, downloads the build, checks secrets, dry-runs, then deploys last', () => {
@@ -187,7 +188,8 @@ describe('deploy workflow: report', () => {
   it('reports through notify.yml after both jobs, whatever their result', () => {
     expect(notify.if).toBe('${{ always() }}')
     expect(notify.uses).toBe('./.github/workflows/notify.yml')
-    expect(notify.with.live_url).toBe('${{ vars.WORKER_URL }}')
+    expect(notify.with.live_url).toBe(WORKER_URL)
+    expect(raw).not.toContain('vars.WORKER_URL')
   })
 
   it('status is failure if any job failed, success only when the deploy succeeded', () => {
@@ -204,6 +206,9 @@ describe('deploy workflow: report', () => {
 
   it('passes only the notifier secrets', () => {
     expect(Object.keys(notify.secrets).sort()).toEqual(['NOTIFY_API_KEY', 'NOTIFY_URL'])
+    // The Worker this workflow deploys, called with the key it was deployed with.
+    expect(notify.secrets.NOTIFY_URL).toBe(`\${{ '${WORKER_URL}' }}`)
+    expect(notify.secrets.NOTIFY_API_KEY).toBe('${{ secrets.BUZZ_NOTIFY_API_KEY }}')
   })
 
   it('the called workflow exists and takes the inputs used here', () => {
