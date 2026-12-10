@@ -30,6 +30,8 @@ The layout is **by layer, not by feature**. Do not create per-feature folders.
 | `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts`, `openapi.ts`, `docs.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), `openapi.ts` (the success and error envelope schemas and response helpers every route documents with), `docs.ts` (`mountDocs`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
 | `src/common/auth/` | `auth.middleware.ts`, `safe-equal.ts` | The bearer-key middleware and the constant-time `safeEqual`. |
 | `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`). |
+| `src/routes/favicon.route.ts` | `faviconRoute` | GET `/favicon.svg` and `/favicon.ico`: the app icon as `image/svg+xml`, cached a day. The one exception to the envelope and OpenAPI rules (it is an image), so a plain `Hono<AppEnv>`. |
+| `assets/` | `icon.svg` | The app icon (C2PA metadata stripped), imported with Vite `?raw` (`src/types/raw.d.ts`) and shown in `README.md`. |
 | `src/common/version.ts` | | `VERSION` from `package.json`. |
 | `src/schemas/` | `x.schema.ts` | Request schemas (Zod). A route's body schema is both its validation and its OpenAPI definition. |
 | `test/` | `*.spec.ts` | See [coding-standards.md](coding-standards.md). |
@@ -53,6 +55,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 
 - `GET /docs-json` (the document) and `GET /docs` (Swagger UI, assets from a CDN) are mounted by `mountDocs` in `src/common/http/docs.ts`.
 - **Off unless `SWAGGER_ENABLED` is exactly `true`**: otherwise a plain 404, revealing nothing (even to valid credentials). When on, **no login on localhost** (the request URL's hostname is exactly `localhost`, `127.0.0.1` or `[::1]`, so `pnpm start:dev` opens straight into the docs; look-alikes such as `localhost.example.com` do not count, and the `Host` header is not trusted). Every other host needs Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD` in constant time; wrong, missing or unconfigured credentials give 401 with `WWW-Authenticate`.
+- The favicon routes are not in the document. The Swagger UI page is rendered by `mountDocs` with its own `<head>` that links Swagger's default favicons from the same CDN as its assets (`swagger-ui-dist/favicon-32x32.png`, `-16x16.png`), so the docs tab keeps the Swagger icon instead of falling back to the app's `/favicon.ico`; the body is `@hono/swagger-ui`'s `SwaggerUI`.
 - Only `POST /notify` lists the `Bearer` security scheme; `/` and `/health` list none.
 - A new route: define it with `createRoute` (tags, summary, request schema, responses built from `openapi.ts`, `security` if protected) and register it with `.openapi(route, handler)`; return `ok(c, data, 200)` so the handler type matches the documented response.
 
@@ -67,6 +70,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 | Method and path | Auth | Notes |
 |---|---|---|
 | GET `/` | public | same response as `/health` |
+| GET `/favicon.svg`, `/favicon.ico` | public | the app icon (`image/svg+xml`, `Cache-Control: public, max-age=86400`); no envelope, not in OpenAPI |
 | GET `/health` | public | `{ status: "ok", version }` (the `package.json` version) |
 | POST `/notify` | bearer | build report (template, body below) → sends one message per target platform, answers `{ sent: true, results }` |
 | POST `/notify/<platform>/build`, `/notify/<platform>/custom` | bearer | `<platform>` is `telegram`, `slack` or `discord`: the same build report (no `platforms`) or custom content (`{ text }`; `format` only on Telegram) sent to that platform only, answers `{ sent: true, platform }`; 503 `NOT_CONFIGURED` if it is not configured. `src/routes/platform.route.ts` |

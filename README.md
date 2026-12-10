@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.svg" width="96" alt="">
+
 # Base Hono Buzz
 
 **Build notifications for Telegram, Slack and Discord.**
@@ -41,11 +43,12 @@ A small Hono API on Cloudflare Workers that sends build results to the chat plat
 | 🎯 | `POST /notify/{telegram,slack,discord}/build` and `/custom` | The same two APIs for **one platform only** |
 | 🩺 | `GET /health` | Public health check |
 | 🏠 | `GET /` | Public, answers like `/health` |
+| 🔔 | `GET /favicon.svg`, `GET /favicon.ico` | Public app icon (`assets/icon.svg`), served as `image/svg+xml` |
 | 📖 | `/docs`, `/docs-json` | Swagger UI and the OpenAPI 3.1 document. Off unless `SWAGGER_ENABLED=true` |
 
 Both notify routes need `Authorization: Bearer <NOTIFY_API_KEY>`. The key is compared in constant time and the check runs before the body is validated. The destinations are fixed by the server, so a caller can only pick among the platforms you configured, never a chat, channel or webhook.
 
-Every response uses one envelope: `{ success, data, message, timestamp }`, or `{ success: false, error: { code, message, details? }, timestamp }`. Clients branch on `error.code`: `UNAUTHORIZED`, `VALIDATION_ERROR`, `TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, `NOTIFICATION_ERROR`, `NOT_CONFIGURED`.
+Every response except the favicon uses one envelope: `{ success, data, message, timestamp }`, or `{ success: false, error: { code, message, details? }, timestamp }`. Clients branch on `error.code`: `UNAUTHORIZED`, `VALIDATION_ERROR`, `TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, `NOTIFICATION_ERROR`, `NOT_CONFIGURED`.
 
 ## 🌐 Platforms
 

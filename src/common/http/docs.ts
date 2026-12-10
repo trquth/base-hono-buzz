@@ -1,4 +1,5 @@
-import { swaggerUI } from '@hono/swagger-ui'
+import { SwaggerUI } from '@hono/swagger-ui'
+import { html, raw } from 'hono/html'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { createMiddleware } from 'hono/factory'
 import { safeEqual } from '../auth/safe-equal.ts'
@@ -6,6 +7,9 @@ import { ErrorCode, err } from './error-code.ts'
 import { VERSION } from '../version.ts'
 
 const REALM = 'Telegram Notifier API docs'
+const TITLE = 'Telegram Notifier API'
+/** Where `@hono/swagger-ui` loads Swagger UI's CSS and JS from; Swagger's own favicons sit beside them. */
+const SWAGGER_UI_DIST = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist'
 
 type DocsBindings = { Bindings: { SWAGGER_ENABLED?: string; SWAGGER_USER?: string; SWAGGER_PASSWORD?: string } }
 
@@ -59,10 +63,26 @@ export function mountDocs(app: OpenAPIHono<any>): void {
   app.doc31('/docs-json', {
     openapi: '3.1.0',
     info: {
-      title: 'Telegram Notifier API',
+      title: TITLE,
       version: VERSION,
       description: 'Reports finished builds to a Telegram chat. Called by a GitHub Action.'
     }
   })
-  app.get('/docs', swaggerUI({ url: '/docs-json' }))
+  // Our own <head>: the library's has no icon link, so the tab would fall back to the app's /favicon.ico.
+  // The docs keep Swagger's default icon.
+  app.get('/docs', (c) =>
+    c.html(html`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${TITLE}</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="${SWAGGER_UI_DIST}/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="${SWAGGER_UI_DIST}/favicon-16x16.png" />
+  </head>
+  <body>
+    ${raw(SwaggerUI({ url: '/docs-json' }))}
+  </body>
+</html>`)
+  )
 }
