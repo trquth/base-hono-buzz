@@ -256,8 +256,8 @@ pnpm release --dry-run  # run the checks and show what would happen, change noth
 
 | Where | Name | Value |
 |---|---|---|
-| Repository secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Edit Cloudflare Workers**, scoped to your account |
-| Repository secret | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id |
+| Repository secret | `BUZZ_CLOUDFLARE_API_TOKEN` | Cloudflare API token with **Edit Cloudflare Workers**, scoped to your account |
+| Repository secret | `BUZZ_CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id |
 | Repository secret (optional) | `NOTIFY_URL`, `NOTIFY_API_KEY` | The deployed Worker's URL and its `NOTIFY_API_KEY`, to get the result in your chats |
 | Repository variable (optional) | `WORKER_URL` | The deployed URL; linked from the `production` deployment |
 | Worker secrets, set once by hand | `NOTIFY_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `SWAGGER_*` | `pnpm exec cf workers secrets update <name>`; the workflow never reads or changes them. Set them before the first deploy |

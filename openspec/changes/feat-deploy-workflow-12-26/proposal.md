@@ -8,7 +8,7 @@ The Worker is deployed by hand. A release should be one action that first proves
 
 - Add `.github/workflows/deploy.yml` with three jobs. `verify`: on a version tag `vX.Y.Z` (or a manual run on main) it checks the tag is on main, installs with the frozen lockfile, type checks, tests, builds and uploads the build. `deploy` (needs `verify`, environment `production` linked to the `WORKER_URL` variable): downloads that build, checks the Cloudflare secrets are set (with a clear error naming the missing ones), dry-runs and deploys it with `cf deploy --prebuilt`. `notify`: reports the result through the existing `notify.yml`.
 - pnpm comes from `packageManager` through `pnpm/action-setup`, and Node from `.nvmrc` through `actions/setup-node`.
-- Cloudflare credentials come from the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, given to the secrets check and the deploy step only.
+- Cloudflare credentials come from the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` and `BUZZ_CLOUDFLARE_ACCOUNT_ID` (as the environment variables `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` that `cf` reads), given to the secrets check and the deploy step only.
 - The Worker's own secrets are set once by hand with the `cf` CLI; the workflow never reads or sets them.
 - Pin pnpm with `packageManager` in `package.json`; add `.nvmrc`.
 

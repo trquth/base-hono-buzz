@@ -27,7 +27,7 @@ Only GitHub's `actions/*` and `pnpm/action-setup` are used, none of them gets a 
 **One-time setup**
 
 1. Create a Cloudflare API token with the **Edit Cloudflare Workers** permission, scoped to this account only (dashboard → Manage account → Account API tokens).
-2. Add the repository secrets `CLOUDFLARE_API_TOKEN` (that token) and `CLOUDFLARE_ACCOUNT_ID` (your account id): Settings → Secrets and variables → Actions.
+2. Add the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` (that token) and `BUZZ_CLOUDFLARE_ACCOUNT_ID` (your account id): Settings → Secrets and variables → Actions. The workflow passes them to `cf` as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, the names it reads.
 3. Set the Worker's own secrets once with the `cf` CLI, for example `pnpm exec cf workers secrets update TELEGRAM_BOT_TOKEN`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NOTIFY_API_KEY`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `SWAGGER_ENABLED`, `SWAGGER_USER`, `SWAGGER_PASSWORD`. The workflow never reads or changes them, so no chat token or webhook URL lives in GitHub. Do this before the first deploy. Use `pnpm exec cf cli search "<task>"` to find the exact command.
 4. Optional: to get the result in your chats, add the secrets `NOTIFY_URL` and `NOTIFY_API_KEY` and the repository variable `WORKER_URL` (the deployed URL, also linked from the `production` deployment). To require an approval before each deploy, add required reviewers to the `production` environment (Settings → Environments); the workflow needs no change.
 

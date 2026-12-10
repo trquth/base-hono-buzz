@@ -41,11 +41,11 @@ The system SHALL run a verify job that installs with a frozen lockfile, type che
 - **THEN** the deploy job deploys the build that the verify job produced
 
 ### Requirement: Missing Cloudflare secrets are reported clearly
-The system SHALL fail the deploy job before deploying, with an error naming each missing secret, when `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_ACCOUNT_ID` is not set.
+The system SHALL fail the deploy job before deploying, with an error naming each missing secret, when the repository secret `BUZZ_CLOUDFLARE_API_TOKEN` or `BUZZ_CLOUDFLARE_ACCOUNT_ID` is not set.
 
 #### Scenario: A secret is missing
-- **WHEN** `CLOUDFLARE_ACCOUNT_ID` is not set in the repository
-- **THEN** the deploy job fails with an error that names `CLOUDFLARE_ACCOUNT_ID`
+- **WHEN** `BUZZ_CLOUDFLARE_ACCOUNT_ID` is not set in the repository
+- **THEN** the deploy job fails with an error that names `BUZZ_CLOUDFLARE_ACCOUNT_ID`
 - **AND** nothing is deployed
 
 ### Requirement: Deploys are recorded in the production environment
@@ -56,7 +56,7 @@ The system SHALL run the deploy job in the GitHub environment `production`, link
 - **THEN** the run appears under the repository's deployments for `production`
 
 ### Requirement: Credentials stay in two steps
-The system SHALL read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from repository secrets into the environment of the secrets check and the deploy step only, SHALL NOT write a secret into a command line, SHALL give no secret to any third-party action, and SHALL grant the workflow read-only repository permissions.
+The system SHALL read the repository secrets `BUZZ_CLOUDFLARE_API_TOKEN` and `BUZZ_CLOUDFLARE_ACCOUNT_ID` into the environment variables `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment of the secrets check and the deploy step only, SHALL NOT write a secret into a command line, SHALL give no secret to any third-party action, and SHALL grant the workflow read-only repository permissions.
 
 #### Scenario: Other steps
 - **WHEN** the install, check, build or any action step runs

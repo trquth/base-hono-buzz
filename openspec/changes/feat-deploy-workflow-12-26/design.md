@@ -2,7 +2,7 @@
 
 ## Context
 
-The Worker is built and deployed with the `cf` CLI. Cloudflare's CI guide authenticates `cf` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and recommends building once and deploying that build with `--prebuilt`. Lexigram990's workflows (the API's tag-triggered deploy, and the React app's verify/deploy jobs with a `production` environment and a secrets check) are the model.
+The Worker is built and deployed with the `cf` CLI. Cloudflare's CI guide authenticates `cf` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and recommends building once and deploying that build with `--prebuilt`. The repository secrets are named `BUZZ_CLOUDFLARE_API_TOKEN` and `BUZZ_CLOUDFLARE_ACCOUNT_ID` (prefixed so they are not confused with other projects' credentials) and mapped to those environment variables. Lexigram990's workflows (the API's tag-triggered deploy, and the React app's verify/deploy jobs with a `production` environment and a secrets check) are the model.
 
 ## Goals / Non-Goals
 

@@ -86,8 +86,9 @@ describe('deploy workflow: jobs', () => {
 
   it('the secrets check names each missing secret and fails', () => {
     const step = deploySteps.find((s) => s.name === 'Check Cloudflare secrets')
-    expect(runOf(step)).toContain('CLOUDFLARE_API_TOKEN')
-    expect(runOf(step)).toContain('CLOUDFLARE_ACCOUNT_ID')
+    // Names the GitHub secrets to add (BUZZ_ prefix), not the env vars cf reads.
+    expect(runOf(step)).toContain('missing="$missing BUZZ_CLOUDFLARE_API_TOKEN"')
+    expect(runOf(step)).toContain('missing="$missing BUZZ_CLOUDFLARE_ACCOUNT_ID"')
     expect(runOf(step)).toContain('::error')
     expect(runOf(step)).toContain('exit 1')
   })
@@ -132,8 +133,9 @@ describe('deploy workflow: safety', () => {
     expect(withCreds.map((s) => s.name)).toEqual(['Check Cloudflare secrets', 'Deploy to Cloudflare'])
     for (const s of withCreds) {
       expect(Object.keys(s.env).sort()).toEqual(['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'])
-      expect(s.env.CLOUDFLARE_API_TOKEN).toBe('${{ secrets.CLOUDFLARE_API_TOKEN }}')
-      expect(s.env.CLOUDFLARE_ACCOUNT_ID).toBe('${{ secrets.CLOUDFLARE_ACCOUNT_ID }}')
+      // cf reads CLOUDFLARE_*; the repository secrets carry the BUZZ_ prefix.
+      expect(s.env.CLOUDFLARE_API_TOKEN).toBe('${{ secrets.BUZZ_CLOUDFLARE_API_TOKEN }}')
+      expect(s.env.CLOUDFLARE_ACCOUNT_ID).toBe('${{ secrets.BUZZ_CLOUDFLARE_ACCOUNT_ID }}')
     }
     expect(verify.env).not.toHaveProperty('CLOUDFLARE_API_TOKEN')
     expect(withCreds.at(-1).run).toBe('pnpm exec cf deploy --prebuilt')
