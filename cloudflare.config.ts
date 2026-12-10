@@ -3,7 +3,8 @@ import * as entrypoint from './src/index.ts' with { type: 'cf-worker' }
 
 export default defineConfig({
   worker: {
-    name: 'base-hono-buzz',
+    // The Worker's name: deployed at https://buzz.<account-subdomain>.workers.dev
+    name: 'buzz',
     compatibilityDate: '2026-10-06',
     entrypoint,
     env: {

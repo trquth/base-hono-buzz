@@ -1,5 +1,7 @@
 # Deployment
 
+The Worker is named `buzz` (`cloudflare.config.ts`), so it is served at `https://buzz.<account-subdomain>.workers.dev`; the package and repository keep the name `base-hono-buzz`. Renaming the Worker deploys a new one: the old Worker keeps running until it is deleted in the dashboard, and `NOTIFY_URL` and `WORKER_URL` must be updated.
+
 ## Bindings
 
 Declared in `cloudflare.config.ts` under `worker.env`. Local values go in `.env` as `NAME=value` (copy `.env.example`).
