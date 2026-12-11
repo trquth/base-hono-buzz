@@ -41,12 +41,13 @@ A small Hono API on Cloudflare Workers that sends build results to the chat plat
 | 📣 | `POST /notify` | Send a **build report** (status, repo, branch, commit, workflow, run link) to every configured platform, or the ones you name in `platforms`. Lexigram990-style message in each platform's markup |
 | ✍️ | `POST /notify/custom` | Send **your own content** as plain text (any platform) or Telegram HTML |
 | 🎯 | `POST /notify/{telegram,slack,discord}/build` and `/custom` | The same two APIs for **one platform only** |
+| 🧩 | `POST /notify/telegram/messages` | Send a Telegram message with **dynamic content** (HTML, MarkdownV2 or plain; photo; inline buttons) **with your own bot to any chat** |
 | 🩺 | `GET /health` | Public health check |
 | 🏠 | `GET /` | Public, answers like `/health` |
 | 🔔 | `GET /favicon.svg`, `GET /favicon.ico` | Public app icon (`assets/icon.svg`), served as `image/svg+xml` |
 | 📖 | `/docs`, `/docs-json` | Swagger UI and the OpenAPI 3.1 document. Off unless `SWAGGER_ENABLED=true` |
 
-Both notify routes need `Authorization: Bearer <NOTIFY_API_KEY>`. The key is compared in constant time and the check runs before the body is validated. The destinations are fixed by the server, so a caller can only pick among the platforms you configured, never a chat, channel or webhook.
+The notify routes need `Authorization: Bearer <NOTIFY_API_KEY>`. The key is compared in constant time and the check runs before the body is validated. The destinations are fixed by the server, so a caller can only pick among the platforms you configured, never a chat, channel or webhook; the one exception is `POST /notify/telegram/messages`, which sends with the bot and to the chat named in its body (see [Telegram messages](#telegram-messages-post-notifytelegrammessages)).
 
 Every response except the favicon uses one envelope: `{ success, data, message, timestamp }`, or `{ success: false, error: { code, message, details? }, timestamp }`. Clients branch on `error.code`: `UNAUTHORIZED`, `VALIDATION_ERROR`, `TELEGRAM_ERROR`, `SLACK_ERROR`, `DISCORD_ERROR`, `NOTIFICATION_ERROR`, `NOT_CONFIGURED`.
 
@@ -119,7 +120,7 @@ pnpm build
 pnpm test
 ```
 
-The app type is `AppEnv` in `src/app.ts` (`Bindings: Env`, plus the injected `notifications` repository). Tests use in-memory fakes and mocked `fetch`, so they never call the real Telegram, Slack or Discord APIs.
+The app type is `AppEnv` in `src/app.ts` (`Bindings: Env`, plus the injected `notifiers` and `messenger`). Tests use in-memory fakes and mocked `fetch`, so they never call the real Telegram, Slack or Discord APIs.
 
 ## 🔗 API reference
 
@@ -194,6 +195,44 @@ Success answers `data: { "sent": true, "platform": "slack" }`. A platform that i
 ### API key
 
 Every notify endpoint, for every platform, takes the same header: `Authorization: Bearer $NOTIFY_API_KEY`. An unset or empty server key refuses everything.
+
+### Telegram messages: `POST /notify/telegram/messages`
+
+For any project with its own Telegram bot: buzz sends **with the bot you pass** to **the chat you pass**, so presses on its inline buttons still reach your bot's webhook. Buzz keeps no per-project config, so a new project needs no change here.
+
+```bash
+curl -X POST "$NOTIFY_URL/notify/telegram/messages" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"botToken":"'"$MY_BOT_TOKEN"'","chatId":"-1001234567890","text":"<b>Daily report</b>","buttons":[[{"text":"Details","callbackData":"details"}]]}'
+```
+
+| Field | Rule |
+|---|---|
+| `botToken` | required, your bot's token from @BotFather (`<bot id>:<secret>`); never echoed |
+| `chatId` | required, a numeric chat id (negative for groups, string or number) or `@channel_name` |
+| `text` | required, 1 to 4096 characters; with `photoUrl` it is the caption, at most 1024 |
+| `parseMode` | `HTML` (default) or `MarkdownV2`, sent as given (you escape your own values), or `plain`, shown as written |
+| `photoUrl` | optional https image URL: sends a photo |
+| `buttons` | optional inline keyboard, 1 to 10 rows of 1 to 8 `{ text, callbackData }` (at most 64 bytes) or `{ text, url }` (https) |
+
+Success answers `data: { "sent": true, "messageId": 42 }`; the bot token and chat id are never returned. Link previews are off.
+
+| Status | `error.code` | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Missing or wrong `NOTIFY_API_KEY` |
+| 422 | `VALIDATION_ERROR` | Invalid body (including a malformed `botToken` or `chatId`); `error.details` lists each field |
+| 502 | `TELEGRAM_ERROR` | Telegram refused the message (unknown token or chat, malformed markup) or could not be reached; `Retry-After` when it rate limits |
+
+**Client.** Copy [`clients/buzz-client.ts`](clients/buzz-client.ts) into your project (it only needs `fetch`):
+
+```ts
+const buzz = createBuzzClient({ baseUrl: env.BUZZ_URL, apiKey: env.BUZZ_API_KEY, botToken: env.TELEGRAM_BOT_TOKEN })
+const { messageId } = await buzz.sendTelegramMessage({ chatId: env.TELEGRAM_CHAT_ID, text: html, buttons })
+// a message may pass its own botToken; throws BuzzError { status, code, retryAfterSeconds } on failure
+```
+
+Your project keeps its own webhook and `answerCallbackQuery`; buzz only sends.
 
 ### Responses
 
@@ -299,12 +338,13 @@ Swagger UI is at `/docs` and the OpenAPI 3.1 document at `/docs-json`. Both answ
 ```txt
 src/
   app.ts            createApp, AppEnv, routes and middleware
-  routes/           health, notify, custom-notify, platform (per-platform endpoints)
-  services/         build message per platform, custom content, target selection and delivery
-  repositories/     NotificationRepository + Telegram, Slack and Discord implementations
+  routes/           health, notify, custom-notify, platform (per-platform endpoints), telegram-message
+  services/         build message per platform, custom content, target selection and delivery, direct Telegram messages
+  repositories/     NotificationRepository + Telegram, Slack and Discord; MessageRepository + Telegram
   schemas/          Zod request schemas
   lib/              telegram.ts, slack.ts, discord.ts platform clients
   common/           http envelope, errors, client, docs, auth, notify registry, test fakes
+clients/            buzz-client.ts: the client projects copy to call /notify/telegram/messages
 scripts/            release.sh, manage.sh, generate-api-key.mjs, lib/ui.sh
 docs/               architecture, coding standards, deployment, AI rules
 openspec/           specs and changes

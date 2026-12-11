@@ -36,7 +36,7 @@ describe('docs are behind Basic auth', () => {
   it.each(['/docs', '/docs-json'])('rejects a request without credentials on %s', async (path) => {
     const res = await get(path)
     expect(res.status).toBe(401)
-    expect(res.headers.get('WWW-Authenticate')).toBe('Basic realm="Telegram Notifier API docs"')
+    expect(res.headers.get('WWW-Authenticate')).toBe('Basic realm="Buzz Notification API docs"')
   })
 
   it('rejects wrong credentials, a wrong scheme and malformed headers', async () => {
@@ -61,7 +61,7 @@ describe('docs are behind Basic auth', () => {
     expect(res.status).toBe(200)
     const doc = (await res.json()) as any
     expect(doc.openapi).toBe('3.1.0')
-    expect(doc.info.title).toBe('Telegram Notifier API')
+    expect(doc.info.title).toBe('Buzz Notification API')
   })
 
   it('serves a Swagger UI page that loads /docs-json', async () => {

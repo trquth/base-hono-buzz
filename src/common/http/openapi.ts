@@ -52,3 +52,13 @@ export const sentSchema = z.object({
     .partialRecord(z.enum(PLATFORMS), z.enum(['sent', 'failed']))
     .openapi({ example: { telegram: 'sent', slack: 'sent' } })
 })
+
+/** `data` of a successful POST /notify/telegram/messages. */
+export const messageSentSchema = z.object({
+  sent: z.literal(true),
+  messageId: z.number().int().openapi({ example: 42 })
+})
+
+export const telegramDeliveryResponse = errorResponse(
+  'Telegram did not accept the message (`TELEGRAM_ERROR`, with `retryAfterSeconds` and `Retry-After` when rate limited).'
+)

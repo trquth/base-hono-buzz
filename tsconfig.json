@@ -19,6 +19,7 @@
   "include": [
     "src",
     "test",
+    "clients",
     "vitest.config.ts",
     "cloudflare.config.ts",
     ".cloudflare/types"

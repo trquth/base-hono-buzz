@@ -55,6 +55,7 @@
   - Discord Markdown: `escapeDiscord`, links as `[text](<url>)`, and mentions always disabled (`allowed_mentions: { parse: [] }`). Limit 2000.
 - A service fits its message to the platform limit (note first, then free-text fields) instead of truncating the whole text, so the run link survives.
 - Webhook URLs are secrets: accept only https on the platform's own host (`isSlackWebhookUrl`, `isDiscordWebhookUrl`), and never log them.
+- Direct messages (`POST /notify/telegram/messages`) send the caller's markup (`HTML`/`MarkdownV2`) as given, with the caller's bot to the caller's chat, through `sendTelegramMessage`; `plain` is escaped. Keep `clients/buzz-client.ts` dependency-free (only `fetch`) and in step with the route's body and errors.
 - Adding a platform: a client in `src/lib/`, a repository with `platform`, a case in `createNotifiers`, a style in `notify.service.ts`, the secret in `cloudflare.config.ts` and `.env.example`, tests with mocked `fetch`.
 
 ## Tooling

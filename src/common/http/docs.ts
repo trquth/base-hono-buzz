@@ -6,8 +6,8 @@ import { safeEqual } from '../auth/safe-equal.ts'
 import { ErrorCode, err } from './error-code.ts'
 import { VERSION } from '../version.ts'
 
-const REALM = 'Telegram Notifier API docs'
-const TITLE = 'Telegram Notifier API'
+const REALM = 'Buzz Notification API docs'
+const TITLE = 'Buzz Notification API'
 /** Where `@hono/swagger-ui` loads Swagger UI's CSS and JS from; Swagger's own favicons sit beside them. */
 const SWAGGER_UI_DIST = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist'
 

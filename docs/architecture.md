@@ -13,6 +13,10 @@ routes → services → repositories (abstract NotificationRepository)
 
 routes pick targets (services/notify-targets.ts: selectTargets, deliver) from the repositories
 common/notify/notifiers.ts builds one per configured platform
+
+direct messages: routes/telegram-message.route.ts → services/telegram-message.service.ts → MessageRepository (abstract)
+   (caller's botToken + chatId)                      ├─ TelegramMessageRepository → lib/telegram.ts (sendTelegramMessage)
+                                                     └─ InMemoryMessageRepository (tests)
 ```
 
 This is the repository-service pattern: routes are thin, **services hold the rules and depend only on the abstract repository**, and the repository hides the channel. There is no database, so the repository is the notification channel.
@@ -22,14 +26,15 @@ The layout is **by layer, not by feature**. Do not create per-feature folders.
 | Folder | Holds | Rules |
 |---|---|---|
 | `src/index.ts` | the Worker entrypoint | `export default createApp()`. `cloudflare.config.ts` loads it. |
-| `src/app.ts` | `createApp(deps?)` | Builds the Hono app: injects `c.var.notifiers` per request (one repository per configured platform, built from `c.env` by `common/notify/notifiers.ts`, or `deps.notifiers` in tests), mounts middleware and routes. |
+| `src/app.ts` | `createApp(deps?)` | Builds the Hono app: injects `c.var.notifiers` per request (one repository per configured platform, built from `c.env` by `common/notify/notifiers.ts`, or `deps.notifiers` in tests), and `c.var.messenger` (builds a `MessageRepository` for the bot and chat a request names, or `deps.messenger`), mounts middleware and routes. |
 | `src/routes/` | `x.route.ts` | One `new Hono<AppEnv>()` per file (`AppEnv` from `src/app.ts`). Thin: validate input, call one service function, return its result. |
 | `src/repositories/` | `x.repository.ts` | One abstract class per port (the type and the injection token) plus its implementation, e.g. `NotificationRepository` with a Telegram, Slack and Discord implementation, each with a `platform`. No business rules; they throw `AppError` for delivery failures. |
 | `src/services/` | `x.service.ts` | Business rules (message formatting, status icon). They take the abstract repository and the input as arguments, and never read `c`, `env` or `lib/*`. `notify.service.ts` renders the build message per platform; `notify-targets.ts` chooses the targets and delivers to all of them. |
-| `src/lib/` | `telegram.ts`, `slack.ts`, `discord.ts` | The platform clients (external clients): one function per call, built on `httpRequest`, no Hono imports. Used by repositories, not by services. `slack.ts` and `discord.ts` post to an incoming webhook (`sendSlackMessage`, `sendDiscordMessage`; Discord always disables mentions); each exports its escaping function and webhook URL check, and fails with a fixed `SLACK_ERROR` or `DISCORD_ERROR` that never contains the URL. Telegram details: `sendMessage({ botToken, chatId }, text, options?)` sends with `parse_mode: 'HTML'` and link previews off: plain text by default (truncated to 4096 characters ending with "…", then HTML-escaped), or, with `{ html: true }`, caller-built Telegram HTML sent as is and never truncated (also exports `escapeHtml` and `escapeHtmlAttribute`); any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. |
+| `src/lib/` | `telegram.ts`, `slack.ts`, `discord.ts` | The platform clients (external clients): one function per call, built on `httpRequest`, no Hono imports. Used by repositories, not by services. `slack.ts` and `discord.ts` post to an incoming webhook (`sendSlackMessage`, `sendDiscordMessage`; Discord always disables mentions); each exports its escaping function and webhook URL check, and fails with a fixed `SLACK_ERROR` or `DISCORD_ERROR` that never contains the URL. Telegram details: `sendMessage({ botToken, chatId }, text, options?)` sends with `parse_mode: 'HTML'` and link previews off: plain text by default (truncated to 4096 characters ending with "…", then HTML-escaped), or, with `{ html: true }`, caller-built Telegram HTML sent as is and never truncated (also exports `escapeHtml` and `escapeHtmlAttribute`); any failure throws 502 `TELEGRAM_ERROR` with a fixed message (plus `retryAfterSeconds` on a 429) and never includes the token. `sendTelegramMessage({ botToken, chatId }, { text, parseMode, photoUrl?, buttons? })` (direct messages) sends text or a photo with caption in `HTML`, `MarkdownV2` or escaped `plain`, with an optional inline keyboard, and returns `{ messageId }`; it shares the same token-free error mapping. |
 | `src/common/http/` | `envelope.ts`, `error-code.ts`, `validation.ts`, `error-handler.ts`, `configure-app.ts`, `http-client.ts`, `openapi.ts`, `docs.ts` | Everything every route shares, as in the Passmoji API: `ok()` and the failure body, `ErrorCode` and `err()`, the `zValidator` hook, the 404 and error handlers (`createApp` calls `configureApp`), `openapi.ts` (the success and error envelope schemas and response helpers every route documents with), `docs.ts` (`mountDocs`), and `httpRequest`, the one wrapper around `fetch` for outbound calls (timeout, JSON in and out; a non-2xx status is returned as data; a missing or non-JSON response throws an `HttpClientError` of kind `network`, `timeout` or `invalid_json` that keeps no URL or cause). |
 | `src/common/auth/` | `auth.middleware.ts`, `safe-equal.ts` | The bearer-key middleware and the constant-time `safeEqual`. |
-| `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`). |
+| `clients/` | `buzz-client.ts` | The dependency-free client other projects copy to call `POST /notify/telegram/messages` (`createBuzzClient`, `BuzzError`). Not part of the Worker; type-checked and tested here. |
+| `src/common/testing/` | `fakes.ts` | In-memory repositories used by tests (`InMemoryNotificationRepository`, `InMemoryMessageRepository`). |
 | `src/routes/favicon.route.ts` | `faviconRoute` | GET `/favicon.svg` and `/favicon.ico`: the app icon as `image/svg+xml`, cached a day. The one exception to the envelope and OpenAPI rules (it is an image), so a plain `Hono<AppEnv>`. |
 | `assets/` | `icon.svg` | The app icon (C2PA metadata stripped), imported with Vite `?raw` (`src/types/raw.d.ts`) and shown in `README.md`. |
 | `src/common/version.ts` | | `VERSION` from `package.json`. |
@@ -56,14 +61,14 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 - `GET /docs-json` (the document) and `GET /docs` (Swagger UI, assets from a CDN) are mounted by `mountDocs` in `src/common/http/docs.ts`.
 - **Off unless `SWAGGER_ENABLED` is exactly `true`**: otherwise a plain 404, revealing nothing (even to valid credentials). When on, **no login on localhost** (the request URL's hostname is exactly `localhost`, `127.0.0.1` or `[::1]`, so `pnpm start:dev` opens straight into the docs; look-alikes such as `localhost.example.com` do not count, and the `Host` header is not trusted). Every other host needs Basic auth with `SWAGGER_USER` / `SWAGGER_PASSWORD` in constant time; wrong, missing or unconfigured credentials give 401 with `WWW-Authenticate`.
 - The favicon routes are not in the document. The Swagger UI page is rendered by `mountDocs` with its own `<head>` that links Swagger's default favicons from the same CDN as its assets (`swagger-ui-dist/favicon-32x32.png`, `-16x16.png`), so the docs tab keeps the Swagger icon instead of falling back to the app's `/favicon.ico`; the body is `@hono/swagger-ui`'s `SwaggerUI`.
-- Only `POST /notify` lists the `Bearer` security scheme; `/` and `/health` list none.
+- The notify routes (including `POST /notify/telegram/messages`) list the `Bearer` security scheme; `/` and `/health` list none.
 - A new route: define it with `createRoute` (tags, summary, request schema, responses built from `openapi.ts`, `security` if protected) and register it with `.openapi(route, handler)`; return `ok(c, data, 200)` so the handler type matches the documented response.
 
 ## Auth
 
 - Protected routes (`/notify/*`, including `/notify/<platform>/*`) require `Authorization: Bearer <NOTIFY_API_KEY>` (`src/common/auth/auth.middleware.ts`): one key for every platform. `GET /` and `GET /health` are public. Protected paths are listed explicitly in `src/app.ts` (`app.use('/notify/*', authMiddleware)`) so unknown paths still answer 404.
 - The key is compared in constant time (both sides SHA-256 hashed). A missing header, wrong scheme, wrong key or an unset server key all give the same 401 `UNAUTHORIZED` "Invalid or missing API key."; an unset or empty `NOTIFY_API_KEY` fails closed. Authentication runs before validation and sending.
-- The Telegram bot token and chat id and the Slack and Discord webhook URLs are server-side bindings. A caller can never choose a bot, chat, channel or webhook (the body only picks among configured platforms), and no such value ever appears in a response, log or error. A webhook URL is used only if it is https on the platform's own host.
+- The Telegram bot token and chat id and the Slack and Discord webhook URLs are server-side bindings. A caller can never choose a bot, chat, channel or webhook (the body only picks among configured platforms), and no such value ever appears in a response, log or error. **One exception:** `POST /notify/telegram/messages` sends with the `botToken` to the `chatId` in its body (acceptable only because `NOTIFY_API_KEY` is required); those values are likewise never echoed, logged or put in an error. A webhook URL is used only if it is https on the platform's own host.
 
 ## Routes (planned)
 
@@ -75,6 +80,7 @@ Routes are `OpenAPIHono` sub-apps built with `createRoute`; the Zod schemas that
 | POST `/notify` | bearer | build report (template, body below) → sends one message per target platform, answers `{ sent: true, results }` |
 | POST `/notify/<platform>/build`, `/notify/<platform>/custom` | bearer | `<platform>` is `telegram`, `slack` or `discord`: the same build report (no `platforms`) or custom content (`{ text }`; `format` only on Telegram) sent to that platform only, answers `{ sent: true, platform }`; 503 `NOT_CONFIGURED` if it is not configured. `src/routes/platform.route.ts` |
 | POST `/notify/custom` | bearer | custom content `{ text, format?, platforms? }` (body below) → sends one message per target platform, answers `{ sent: true, results }` |
+| POST `/notify/telegram/messages` | bearer | one Telegram message with the caller's bot to any chat (body below), answers `{ sent: true, messageId }`. `src/routes/telegram-message.route.ts` |
 
 ### POST /notify body
 
@@ -118,6 +124,21 @@ A cancelled run reads as a failure with the outcome in the Job line (`Workflow (
 | `platforms` | optional list of `telegram`, `slack`, `discord`; omitted means every configured platform |
 
 `plain` is shown exactly as written (the client escapes it). `html` is sent as given with Telegram's HTML subset (`<b>`, `<i>`, `<a href>`, `<code>`, ...), so the caller owns the markup and escaping; this is acceptable only because the bearer key is required. Malformed HTML makes Telegram reject the message and the API answers 502 `TELEGRAM_ERROR` (Telegram's description is not forwarded). Unknown keys such as a chat id are ignored, so the destination cannot be chosen. Code: `src/schemas/custom-notify.schema.ts`, `src/services/custom-notify.service.ts`, `src/routes/custom-notify.route.ts`. Swagger groups the two APIs as "Build notification (template)" and "Custom notification".
+
+### POST /notify/telegram/messages body
+
+Dynamic content for any project with its own Telegram bot: buzz sends with **the caller's bot** (`botToken`) to **any chat** (`chatId`), so presses on its inline buttons still go to that bot's webhook; the project keeps its webhook and `answerCallbackQuery`. Buzz holds no per-project config: a new project needs no buzz change.
+
+| Field | Rule |
+|---|---|
+| `botToken` | required, `<bot id>:<secret>` as @BotFather issues it (`^\d{1,20}:[A-Za-z0-9_-]{20,80}$`); never echoed (validation messages are fixed) |
+| `chatId` | required: an integer, a numeric string (negative for groups) or `@channel_name`; a number is sent as a string |
+| `text` | required, trimmed, 1 to 4096 characters; with `photoUrl`, at most 1024 (the caption) |
+| `parseMode` | `HTML` (default), `MarkdownV2`: sent as given, the caller owns markup and escaping (acceptable only because the bearer key is required); `plain`: escaped and sent as HTML, shown as written |
+| `photoUrl` | optional https URL, at most 500 characters → `sendPhoto` with the text as caption |
+| `buttons` | optional, 1 to 10 rows of 1 to 8 `{ text (1 to 64), callbackData (1 to 64 bytes) }` or `{ text, url (https) }`, exactly one of the two → `reply_markup.inline_keyboard` |
+
+Link previews are off. Unknown keys are stripped. A Telegram failure, including an unknown token or chat, is 502 `TELEGRAM_ERROR` (with `Retry-After` on a 429). Code: `src/schemas/telegram-message.schema.ts`, `src/services/telegram-message.service.ts`, `src/repositories/telegram-message.repository.ts`, `sendTelegramMessage` in `src/lib/telegram.ts`. Swagger tag: "Telegram messages".
 
 ### Platforms and results
 

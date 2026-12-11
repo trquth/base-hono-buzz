@@ -3,7 +3,8 @@ import { PLATFORMS } from '../common/notify/platform.ts'
 
 const text = (max: number) => z.string().trim().min(1, 'Required.').max(max, `Must be at most ${max} characters.`)
 
-const httpsUrl = z
+/** An https URL of at most 500 characters. */
+export const httpsUrl = z
   .string()
   .trim()
   .max(500, 'Must be at most 500 characters.')

@@ -18,7 +18,7 @@ The system SHALL answer GET `/docs` and GET `/docs-json` with status 404 and cod
 - **THEN** the response status is 404
 
 ### Requirement: Docs are behind Basic auth
-The system SHALL require HTTP Basic credentials equal to `SWAGGER_USER` and `SWAGGER_PASSWORD` for `/docs` and `/docs-json` when enabled, answer anything else with status 401 and a `WWW-Authenticate: Basic realm="Telegram Notifier API docs"` header, and fail closed when either value is empty.
+The system SHALL require HTTP Basic credentials equal to `SWAGGER_USER` and `SWAGGER_PASSWORD` for `/docs` and `/docs-json` when enabled, answer anything else with status 401 and a `WWW-Authenticate: Basic realm="Buzz Notification API docs"` header, and fail closed when either value is empty.
 
 #### Scenario: No credentials
 - **WHEN** docs are enabled and a client sends GET `/docs` without an Authorization header

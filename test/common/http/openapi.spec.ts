@@ -22,11 +22,22 @@ describe('OpenAPI document', () => {
         '/health',
         '/notify',
         '/notify/custom',
-        ...['telegram', 'slack', 'discord'].flatMap((p) => [`/notify/${p}/build`, `/notify/${p}/custom`])
+        ...['telegram', 'slack', 'discord'].flatMap((p) => [`/notify/${p}/build`, `/notify/${p}/custom`]),
+        '/notify/telegram/messages'
       ].sort()
     )
     expect(doc.paths['/health'].get).toBeDefined()
     expect(doc.paths['/notify'].post).toBeDefined()
+  })
+
+  it('documents POST /notify/telegram/messages under "Telegram messages", with Bearer security and all responses', async () => {
+    const post = (await document()).paths['/notify/telegram/messages'].post
+    expect(post.tags).toEqual(['Telegram messages'])
+    expect(post.security).toEqual([{ Bearer: [] }])
+    expect(Object.keys(post.responses).sort()).toEqual(['200', '401', '422', '502'])
+    const props = post.requestBody.content['application/json'].schema.properties
+    expect(Object.keys(props).sort()).toEqual(['botToken', 'buttons', 'chatId', 'parseMode', 'photoUrl', 'text'])
+    expect(props.parseMode.enum).toEqual(['HTML', 'MarkdownV2', 'plain'])
   })
 
   it('documents POST /notify/custom under its own tag, with Bearer security and all responses', async () => {

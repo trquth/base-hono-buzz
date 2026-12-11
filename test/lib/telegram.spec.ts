@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '../../src/common/http/error-code.ts'
-import { escapeHtml, escapeHtmlAttribute, sendMessage, truncate } from '../../src/lib/telegram.ts'
+import { escapeHtml, escapeHtmlAttribute, sendMessage, sendTelegramMessage, truncate } from '../../src/lib/telegram.ts'
 
 const creds = { botToken: '123456:SECRET-TOKEN', chatId: '-1001' }
 
@@ -186,5 +186,89 @@ describe('sendMessage', () => {
       expect(e.cause).toBeUndefined()
     }
     for (const s of spies) expect(JSON.stringify(s.mock.calls)).not.toContain('SECRET-TOKEN')
+  })
+})
+
+describe('sendTelegramMessage', () => {
+  const sentBody = (f: ReturnType<typeof mockFetch>, i = 0) => JSON.parse(String(f.mock.calls[i]![1]?.body))
+  const okWithId = (id = 42) => json({ ok: true, result: { message_id: id } })
+
+  it('sends an HTML text message as given, previews off, and returns the message id', async () => {
+    const f = mockFetch(() => okWithId(42))
+    await expect(sendTelegramMessage(creds, { text: '<b>Gold</b>', parseMode: 'HTML' })).resolves.toEqual({ messageId: 42 })
+    expect(String(f.mock.calls[0]![0])).toBe('https://api.telegram.org/bot123456:SECRET-TOKEN/sendMessage')
+    expect(sentBody(f)).toEqual({ chat_id: '-1001', text: '<b>Gold</b>', parse_mode: 'HTML', disable_web_page_preview: true })
+  })
+
+  it('sends MarkdownV2 as given', async () => {
+    const f = mockFetch(() => okWithId())
+    await sendTelegramMessage(creds, { text: '*APPLE* \\- _x_', parseMode: 'MarkdownV2' })
+    expect(sentBody(f)).toMatchObject({ text: '*APPLE* \\- _x_', parse_mode: 'MarkdownV2' })
+  })
+
+  it('escapes plain text and sends it as HTML, so it shows as written', async () => {
+    const f = mockFetch(() => okWithId())
+    await sendTelegramMessage(creds, { text: 'a < b & c', parseMode: 'plain' })
+    expect(sentBody(f)).toMatchObject({ text: 'a &lt; b &amp; c', parse_mode: 'HTML' })
+  })
+
+  it('sends a photo with the text as its caption', async () => {
+    const f = mockFetch(() => okWithId(7))
+    const out = await sendTelegramMessage(creds, { text: '*APPLE*', parseMode: 'MarkdownV2', photoUrl: 'https://x.test/a.png' })
+    expect(out).toEqual({ messageId: 7 })
+    expect(String(f.mock.calls[0]![0])).toBe('https://api.telegram.org/bot123456:SECRET-TOKEN/sendPhoto')
+    expect(sentBody(f)).toEqual({ chat_id: '-1001', photo: 'https://x.test/a.png', caption: '*APPLE*', parse_mode: 'MarkdownV2' })
+  })
+
+  it('maps buttons to an inline keyboard, rows and order kept', async () => {
+    const f = mockFetch(() => okWithId())
+    await sendTelegramMessage(creds, {
+      text: 'x',
+      parseMode: 'HTML',
+      buttons: [
+        [
+          { text: '♥️ Remember', callbackData: 'remember' },
+          { text: 'Next', callbackData: 'next_word' }
+        ],
+        [{ text: 'Open', url: 'https://x.test' }]
+      ]
+    })
+    expect(sentBody(f).reply_markup).toEqual({
+      inline_keyboard: [
+        [
+          { text: '♥️ Remember', callback_data: 'remember' },
+          { text: 'Next', callback_data: 'next_word' }
+        ],
+        [{ text: 'Open', url: 'https://x.test' }]
+      ]
+    })
+  })
+
+  it('adds no reply_markup without buttons', async () => {
+    const f = mockFetch(() => okWithId())
+    await sendTelegramMessage(creds, { text: 'x', parseMode: 'HTML', buttons: [] })
+    expect(sentBody(f).reply_markup).toBeUndefined()
+  })
+
+  it('fails with 502 TELEGRAM_ERROR and retryAfterSeconds on a 429', async () => {
+    mockFetch(() => json({ ok: false, error_code: 429, parameters: { retry_after: 7 } }, 429))
+    const e = (await sendTelegramMessage(creds, { text: 'x', parseMode: 'HTML' }).catch((x) => x)) as AppError
+    expect(e).toBeInstanceOf(AppError)
+    expect(e.status).toBe(502)
+    expect(e.code).toBe('TELEGRAM_ERROR')
+    expect(e.extra).toEqual({ retryAfterSeconds: 7 })
+  })
+
+  it('fails with 502 TELEGRAM_ERROR when the answer has no message id', async () => {
+    mockFetch(() => json({ ok: true }))
+    const e = (await sendTelegramMessage(creds, { text: 'x', parseMode: 'HTML' }).catch((x) => x)) as AppError
+    expect(e.code).toBe('TELEGRAM_ERROR')
+  })
+
+  it('never puts the token, chat id or text in the error', async () => {
+    mockFetch(() => json({ ok: false, error_code: 400, description: `bad ${creds.botToken} ${creds.chatId} secret-text` }, 400))
+    const e = (await sendTelegramMessage(creds, { text: 'secret-text', parseMode: 'HTML' }).catch((x) => x)) as AppError
+    const dump = JSON.stringify({ m: e.message, x: e.extra, s: String(e) })
+    for (const secret of ['SECRET-TOKEN', '-1001', 'secret-text']) expect(dump).not.toContain(secret)
   })
 })
