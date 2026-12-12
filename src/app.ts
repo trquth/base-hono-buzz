@@ -8,6 +8,7 @@ import { faviconRoute } from './routes/favicon.route.ts'
 import { PLATFORMS } from './common/notify/platform.ts'
 import { createPlatformRoutes } from './routes/platform.route.ts'
 import { customNotifyRoute } from './routes/custom-notify.route.ts'
+import { meNotifyRoute } from './routes/me-notify.route.ts'
 import { notifyRoute } from './routes/notify.route.ts'
 import { NotificationRepository } from './repositories/notification.repository.ts'
 import { createNotifiers } from './common/notify/notifiers.ts'
@@ -57,6 +58,7 @@ export function createApp(deps: AppDeps = {}): OpenAPIHono<AppEnv> {
     app.route(`/notify/${platform}`, createPlatformRoutes(platform))
   }
   app.route('/notify/telegram', telegramMessageRoute)
+  app.route('/notify/telegram/me', meNotifyRoute)
 
   mountDocs(app)
 

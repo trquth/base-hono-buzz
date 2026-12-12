@@ -40,6 +40,7 @@ A small Hono API on Cloudflare Workers that sends build results to the chat plat
 |---|---|---|
 | 📣 | `POST /notify` | Send a **build report** (status, repo, branch, commit, workflow, run link) to every configured platform, or the ones you name in `platforms`. Lexigram990-style message in each platform's markup |
 | ✍️ | `POST /notify/custom` | Send **your own content** as plain text (any platform) or Telegram HTML |
+| 🙋 | `POST /notify/telegram/me` | Like `/notify/telegram/messages` (HTML, MarkdownV2 or plain; photo; inline buttons) **with your own bot, to the owner's chat**: no chat id to pass |
 | 🎯 | `POST /notify/{telegram,slack,discord}/build` and `/custom` | The same two APIs for **one platform only** |
 | 🧩 | `POST /notify/telegram/messages` | Send a Telegram message with **dynamic content** (HTML, MarkdownV2 or plain; photo; inline buttons) **with your own bot to any chat** |
 | 🩺 | `GET /health` | Public health check |
@@ -173,6 +174,17 @@ curl -X POST "$NOTIFY_URL/notify/custom" \
 
 > [!WARNING]
 > `format: "html"` is Telegram's HTML subset, sent as given: you own the markup, and malformed HTML is rejected by Telegram. It answers 422 if the request also targets Slack or Discord (use `platforms: ["telegram"]`). Plain text longer than a platform's limit is shortened with "…".
+
+### Notify me: `POST /notify/telegram/me`
+
+```bash
+curl -X POST "$NOTIFY_URL/notify/telegram/me" \
+  -H "Authorization: Bearer $NOTIFY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"botToken":"123456789:AAExampleExampleExampleExample","text":"<b>Backup</b> finished","parseMode":"HTML","buttons":[[{"text":"Open","url":"https://example.com"}]]}'
+```
+
+The body is the one of [`POST /notify/telegram/messages`](#telegram-messages-post-notifytelegrammessages) **without `chatId`**: `botToken`, `text`, and optionally `parseMode` (`HTML` default, `MarkdownV2`, `plain`), `photoUrl` and `buttons`, with the same rules. The message always goes to the server's own chat (`TELEGRAM_CHAT_ID`), so no chat id can be passed, and the bot must already have been started in that chat. You own the markup for `HTML` and `MarkdownV2`. The token is never echoed or logged. Answers `{ sent: true, messageId }`; 503 `NOT_CONFIGURED` if the server has no chat id.
 
 ### One platform: `POST /notify/<platform>/build` and `/custom`
 

@@ -23,7 +23,8 @@ describe('OpenAPI document', () => {
         '/notify',
         '/notify/custom',
         ...['telegram', 'slack', 'discord'].flatMap((p) => [`/notify/${p}/build`, `/notify/${p}/custom`]),
-        '/notify/telegram/messages'
+        '/notify/telegram/messages',
+        '/notify/telegram/me'
       ].sort()
     )
     expect(doc.paths['/health'].get).toBeDefined()
@@ -38,6 +39,15 @@ describe('OpenAPI document', () => {
     const props = post.requestBody.content['application/json'].schema.properties
     expect(Object.keys(props).sort()).toEqual(['botToken', 'buttons', 'chatId', 'parseMode', 'photoUrl', 'text'])
     expect(props.parseMode.enum).toEqual(['HTML', 'MarkdownV2', 'plain'])
+  })
+
+  it('documents POST /notify/telegram/me under "Notify me", with Bearer security, botToken and all responses', async () => {
+    const post = (await document()).paths['/notify/telegram/me'].post
+    expect(post.tags).toEqual(['Notify me'])
+    expect(post.security).toEqual([{ Bearer: [] }])
+    expect(Object.keys(post.responses).sort()).toEqual(['200', '401', '422', '502', '503'])
+    const props = post.requestBody.content['application/json'].schema.properties
+    expect(Object.keys(props).sort()).toEqual(['botToken', 'buttons', 'parseMode', 'photoUrl', 'text'])
   })
 
   it('documents POST /notify/custom under its own tag, with Bearer security and all responses', async () => {

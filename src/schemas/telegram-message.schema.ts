@@ -31,46 +31,61 @@ const buttonSchema = z
   })
 
 /**
+ * The content fields shared by POST /notify/telegram/messages and POST /notify/telegram/me: the bot and what to send.
+ * Issue messages are fixed strings, so a rejected bot token is never echoed back.
+ */
+export const telegramContentShape = {
+  botToken: z
+    .string('Must be a string.')
+    .trim()
+    .regex(BOT_TOKEN, 'Must be a Telegram bot token (<bot id>:<secret>).')
+    .openapi({ example: '123456789:AAExampleExampleExampleExample', description: 'The bot that sends. Never echoed.' }),
+  text: z
+    .string('Must be a string.')
+    .trim()
+    .min(1, 'Required.')
+    .max(MAX_MESSAGE_LENGTH, `Must be at most ${MAX_MESSAGE_LENGTH} characters.`),
+  parseMode: z.enum(['HTML', 'MarkdownV2', 'plain'], 'Must be HTML, MarkdownV2 or plain.').default('HTML'),
+  photoUrl: httpsUrl.optional(),
+  buttons: z
+    .array(
+      z
+        .array(buttonSchema)
+        .min(1, 'A row needs at least one button.')
+        .max(MAX_BUTTONS_PER_ROW, `At most ${MAX_BUTTONS_PER_ROW} buttons per row.`)
+    )
+    .min(1, 'Give at least one row, or leave buttons out.')
+    .max(MAX_ROWS, `At most ${MAX_ROWS} rows.`)
+    .optional()
+}
+
+/** With a photo the text is the caption, which Telegram limits to 1024 characters. */
+export function checkCaptionLength(body: { text: string; photoUrl?: string | undefined }, ctx: z.RefinementCtx): void {
+  if (body.photoUrl !== undefined && body.text.length > MAX_CAPTION_LENGTH) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['text'],
+      message: `Must be at most ${MAX_CAPTION_LENGTH} characters with a photo.`
+    })
+  }
+}
+
+/**
  * The body of POST /notify/telegram/messages: the bot, the chat and the content, all chosen by the caller (who holds
- * NOTIFY_API_KEY). Issue messages are fixed strings, so a rejected bot token is never echoed back.
+ * NOTIFY_API_KEY).
  */
 export const telegramMessageSchema = z
   .object({
-    botToken: z
-      .string('Must be a string.')
-      .trim()
-      .regex(BOT_TOKEN, 'Must be a Telegram bot token (<bot id>:<secret>).')
-      .openapi({ example: '123456789:AAExampleExampleExampleExample', description: 'The bot that sends. Never echoed.' }),
+    botToken: telegramContentShape.botToken,
     chatId: z
       .union([z.number().int().transform(String), z.string().trim()], CHAT_ID_ISSUE)
       .pipe(z.string().regex(CHAT_ID, CHAT_ID_ISSUE))
       .openapi({ example: '-1001234567890', description: 'A numeric chat id (negative for groups) or @channel_name.' }),
-    text: z
-      .string('Must be a string.')
-      .trim()
-      .min(1, 'Required.')
-      .max(MAX_MESSAGE_LENGTH, `Must be at most ${MAX_MESSAGE_LENGTH} characters.`),
-    parseMode: z.enum(['HTML', 'MarkdownV2', 'plain'], 'Must be HTML, MarkdownV2 or plain.').default('HTML'),
-    photoUrl: httpsUrl.optional(),
-    buttons: z
-      .array(
-        z
-          .array(buttonSchema)
-          .min(1, 'A row needs at least one button.')
-          .max(MAX_BUTTONS_PER_ROW, `At most ${MAX_BUTTONS_PER_ROW} buttons per row.`)
-      )
-      .min(1, 'Give at least one row, or leave buttons out.')
-      .max(MAX_ROWS, `At most ${MAX_ROWS} rows.`)
-      .optional()
+    text: telegramContentShape.text,
+    parseMode: telegramContentShape.parseMode,
+    photoUrl: telegramContentShape.photoUrl,
+    buttons: telegramContentShape.buttons
   })
-  .superRefine((body, ctx) => {
-    if (body.photoUrl !== undefined && body.text.length > MAX_CAPTION_LENGTH) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['text'],
-        message: `Must be at most ${MAX_CAPTION_LENGTH} characters with a photo.`
-      })
-    }
-  })
+  .superRefine(checkCaptionLength)
 
 export type TelegramMessageInput = z.infer<typeof telegramMessageSchema>
